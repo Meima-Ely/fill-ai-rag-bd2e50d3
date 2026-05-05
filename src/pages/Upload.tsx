@@ -48,6 +48,8 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
+import { PDFEditor, type EditorField, type FieldType as EditorFieldType } from "@/components/PDFEditor";
+import { Pencil } from "lucide-react";
 
 const MAX_BYTES = 20 * 1024 * 1024;
 const ACCEPTED = {
