@@ -1,42 +1,66 @@
-Cause identifiée
-- Les pages Workspace et Team s’appuient sur des politiques RLS qui utilisent les fonctions `is_workspace_member(...)` et `has_workspace_role(...)`.
-- Une migration a révoqué l’exécution de ces fonctions pour `authenticated`, ce qui casse l’évaluation des politiques et produit l’erreur `permission denied for function is_workspace_member`.
+# Tests unitaires FillAI v2
 
-Plan
-1. Restaurer les permissions backend nécessaires
-- Créer une migration qui redonne `EXECUTE` à `authenticated` sur :
-  - `public.is_workspace_member(uuid, uuid)`
-  - `public.has_workspace_role(uuid, uuid, public.workspace_role[])`
-- Ne pas rouvrir inutilement `add_owner_member()` ni `touch_updated_at()` aux clients, car elles sont utilisées côté trigger et n’ont pas besoin d’être appelables par l’utilisateur.
+## État actuel
 
-2. Vérifier les flux Workspace et Team
-- Retester les lectures qui cassent actuellement sur `/workspace` et `/team`.
-- Vérifier que les requêtes suivantes refonctionnent :
-  - lecture du workspace pour un owner
-  - lecture du workspace pour un membre invité
-  - lecture de `workspace_members`
-  - lecture de `invitations`
+`src/lib/` ne contient que `utils.ts` et `supabaseClient.ts`. Aucun des modules à tester n'existe encore (`ragScoring`, `fileValidator`, `emailBuilder`, `validators`, `usePermissions`). Il faut donc **créer les modules ET leurs tests** ensemble.
 
-3. Corriger l’exposition de la clé API du workspace
-- Le schéma actuel permet à tout membre du workspace de lire `api_key` via la table `workspaces`, ce qui est trop permissif.
-- Sécuriser cela en séparant l’accès à la clé API du reste des données du workspace :
-  - soit via une vue/fonction dédiée sans `api_key` pour les lectures standard
-  - soit via une récupération protégée réservée au owner/admin
-- Mettre à jour `/workspace` pour que seuls les rôles autorisés voient/copient/régénèrent la clé.
+Vitest n'est pas encore installé — je vais l'ajouter avec `jsdom` + Testing Library.
 
-4. Renforcer l’UI et les erreurs
-- Ajouter une gestion claire des erreurs de permission dans `Workspace.tsx` et `Team.tsx`.
-- Désactiver ou masquer les actions non autorisées selon le rôle au lieu de laisser l’utilisateur cliquer puis échouer.
+## À créer
 
-Détails techniques
-- Fichiers backend concernés :
-  - nouvelle migration SQL de correction des permissions
-- Fichiers frontend probablement concernés :
-  - `src/pages/Workspace.tsx`
-  - `src/pages/Team.tsx`
-- Règle de sécurité visée : les membres peuvent voir les données nécessaires du workspace, mais pas les secrets sensibles comme `api_key`.
+### Modules (logique métier extraite/centralisée)
 
-Résultat attendu
-- `/workspace` et `/team` chargent normalement sans erreur de permission.
-- Les membres invités voient bien leur workspace et l’équipe.
-- La clé API n’est visible/modifiable que par les rôles autorisés.
+- `src/lib/validators.ts`
+  - `validateSiret(s: string)` — Luhn 14 chiffres
+  - `validateIban(s: string)` — mod 97
+  - `validateHexColor(s: string)`
+  - `validateHttpsUrl(s: string)`
+  - `validateEmail(s: string)`
+- `src/lib/fileValidator.ts`
+  - `MAX_DOCUMENT_BYTES = 20MB`, `MAX_IMAGE_BYTES = 5MB`
+  - `ALLOWED_DOC_MIME` (PDF + DOCX)
+  - `validateDocumentFile(file)` → `{ ok, error? }`
+  - `sanitizeFilename(name)` → strip `/\:*?"<>|` + chars de contrôle, trim, max 255
+- `src/lib/ragScoring.ts`
+  - `scoreChunk(query, content)` — score 0–1 basé sur intersection de tokens normalisés (lowercase, accents) + boost match exact
+  - `rankChunks(query, chunks)` — retourne tableau trié desc, exclut score 0
+- `src/lib/emailBuilder.ts`
+  - `BrandConfig` (company, primaryColor, logoUrl, signature, footer)
+  - `buildEmailHtml({ subject, body, brand })` — HTML inline-styled, header coloré, escape HTML, fallbacks sur defaults
+  - `escapeHtml(s)` exporté
+- `src/hooks/usePermissions.ts`
+  - Lit le rôle dans le workspace courant (via `workspace_members` ou contexte existant)
+  - Mapping rôle → set de permissions (`upload.document`, `rag.manage`, `team.invite`, `team.manage`, `billing.manage`, `workspace.delete`, `document.send`)
+  - `can(permission)` → boolean
+  - Owner: tout. Admin: tout sauf `billing.manage` + `workspace.delete`. Editor: upload/fill/send + rag.manage. Viewer: rien d'écriture.
+
+### Setup Vitest
+
+- `vitest.config.ts` (jsdom, alias `@`, setup file)
+- `src/test/setup.ts` (matchMedia mock)
+- `tsconfig.app.json` ajouter `"types": ["vitest/globals"]`
+- Deps: `vitest`, `@testing-library/react`, `@testing-library/jest-dom`, `@testing-library/user-event`, `jsdom`
+
+### Fichiers de test
+
+- `src/lib/validators.test.ts` — SIRET valide/invalide/non-numérique + IBAN/email/url
+- `src/lib/fileValidator.test.ts` — PDF OK, >20MB rejet, mauvais MIME rejet, sanitize
+- `src/lib/ragScoring.test.ts` — query vide → 0, exact match score haut, no overlap → 0, ranking correct
+- `src/lib/emailBuilder.test.ts` — couleur appliquée, escape `<script>` & `&`, fallback defaults
+- `src/hooks/usePermissions.test.ts` — owner/admin/editor/viewer (mock du contexte workspace)
+
+## Hors scope (à confirmer)
+
+**Playwright E2E + GitHub Actions** : à ne pas implémenter ici.
+- Lovable n'exécute pas Playwright dans la sandbox preview (besoin d'un navigateur headless + serveur dev tournant + user de test seedé + fixtures PDF binaires).
+- Les fixtures `sample_form.pdf` et `company_profile.pdf` n'existent pas et ne peuvent pas être générées de façon utile sans contenu réel.
+- Le workflow `.github/workflows/e2e.yml` peut être ajouté mais il échouera sans secrets (`SUPABASE_URL`, user de test, etc.) configurés côté GitHub.
+
+→ Recommandation : on livre les tests unitaires Vitest maintenant, et tu lances le E2E plus tard depuis ton repo local après l'export GitHub, avec tes propres fixtures et credentials de test.
+
+## Détails techniques
+
+- SIRET Luhn : doubler les chiffres en position paire (depuis la droite, 0-indexed), si >9 soustraire 9, somme % 10 == 0.
+- IBAN mod-97 : déplacer 4 premiers chars à la fin, lettres → numéros (A=10..Z=35), bigint % 97 == 1.
+- RAG scoring : tokenize (split sur `\W+`, filter stopwords FR/EN courts), `score = |intersect| / |query_tokens|`, +0.3 si la query brute est sous-chaîne du content, clamp [0,1].
+- `usePermissions` : lit `workspace_members.role` du workspace actif via une query Supabase mise en cache (TanStack Query). Tests : mocker `useQuery` pour retourner le rôle.
