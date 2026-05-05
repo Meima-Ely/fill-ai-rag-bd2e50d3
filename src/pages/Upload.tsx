@@ -304,7 +304,9 @@ export default function Upload() {
 
       console.log("[Upload] fill-document response", data);
 
-      if (data?.partial) {
+      if (data?.already_filled) {
+        toast.success("Ce document est déjà rempli ✓");
+      } else if (data?.partial) {
         console.warn("[Upload] fill-document returned partial result:", data?.error);
         toast.warning(
           data?.error
