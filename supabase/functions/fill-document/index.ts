@@ -1,0 +1,176 @@
+// Fill a PDF with values: AcroForm fields when present, otherwise overlay text.
+import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { PDFDocument, StandardFonts, rgb } from "https://esm.sh/pdf-lib@1.17.1";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers":
+    "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
+};
+
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
+const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+}
+
+interface FillBody {
+  document_id: string;
+  field_values: Record<string, string>;
+  flatten?: boolean;
+}
+
+serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+
+  try {
+    const authHeader = req.headers.get("Authorization");
+    if (!authHeader?.startsWith("Bearer ")) return json({ error: "Unauthorized" }, 401);
+
+    const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+    const { data: userData, error: userErr } = await supabase.auth.getUser(
+      authHeader.replace("Bearer ", ""),
+    );
+    if (userErr || !userData.user) return json({ error: "Invalid token" }, 401);
+    const userId = userData.user.id;
+
+    const { rateLimit, rateLimitResponse, logAudit } = await import("../_shared/security.ts");
+    const apiRl = await rateLimit({ userId, bucket: "api", limit: 100, windowSeconds: 60 });
+    if (!apiRl.allowed) {
+      await logAudit(req, { user_id: userId, action: "rate_limited", resource_type: "api", success: false });
+      return rateLimitResponse(apiRl.limit);
+    }
+    const fillRl = await rateLimit({ userId, bucket: "fill", limit: 10, windowSeconds: 3600 });
+    if (!fillRl.allowed) {
+      await logAudit(req, { user_id: userId, action: "rate_limited", resource_type: "fill", success: false });
+      return rateLimitResponse(fillRl.limit);
+    }
+
+    const body = (await req.json()) as FillBody;
+    const { document_id, field_values, flatten = true } = body;
+    if (!document_id || typeof field_values !== "object" || field_values === null) {
+      return json({ error: "document_id and field_values are required" }, 400);
+    }
+
+    const { data: doc, error: docErr } = await supabase
+      .from("documents")
+      .select("*")
+      .eq("id", document_id)
+      .eq("user_id", userId)
+      .single();
+    if (docErr || !doc) return json({ error: "Document not found" }, 404);
+
+    const { data: fields } = await supabase
+      .from("document_fields")
+      .select("*")
+      .eq("document_id", document_id);
+
+    const { data: fileBlob, error: dlErr } = await supabase.storage
+      .from("documents")
+      .download(doc.file_path);
+    if (dlErr || !fileBlob) return json({ error: "Could not download file" }, 500);
+
+    const pdfBytes = new Uint8Array(await fileBlob.arrayBuffer());
+    let pdf: PDFDocument;
+    try {
+      pdf = await PDFDocument.load(pdfBytes);
+    } catch (_e) {
+      return json({ error: "Only PDF documents can be filled server-side" }, 415);
+    }
+
+    const helv = await pdf.embedFont(StandardFonts.Helvetica);
+    const pages = pdf.getPages();
+    let acroFilled = 0;
+
+    try {
+      const form = pdf.getForm();
+      for (const [name, value] of Object.entries(field_values)) {
+        if (value == null) continue;
+        try {
+          const f = form.getField(name);
+          const type = f.constructor.name;
+          if (type === "PDFTextField") {
+            form.getTextField(name).setText(String(value));
+            acroFilled++;
+          } else if (type === "PDFCheckBox") {
+            const cb = form.getCheckBox(name);
+            const v = String(value).toLowerCase();
+            if (v === "true" || v === "1" || v === "yes" || v === "on") cb.check();
+            else cb.uncheck();
+            acroFilled++;
+          } else if (type === "PDFDropdown" || type === "PDFOptionList") {
+            try { form.getDropdown(name).select(String(value)); acroFilled++; } catch (_) {}
+          } else if (type === "PDFRadioGroup") {
+            try { form.getRadioGroup(name).select(String(value)); acroFilled++; } catch (_) {}
+          }
+        } catch (_) { /* field not in form */ }
+      }
+      if (acroFilled > 0 && flatten) form.flatten();
+    } catch (_) { /* no form present */ }
+
+    let filled = acroFilled;
+
+    if (acroFilled === 0 && fields && fields.length > 0) {
+      for (const f of fields) {
+        const value = field_values[f.field_name] ?? field_values[f.id];
+        if (value == null) continue;
+        const bbox = f.bbox as { x: number; y: number; w: number; h: number } | null;
+        if (!bbox) continue;
+        const pageIndex = Math.max(0, (f.page_number ?? 1) - 1);
+        const page = pages[pageIndex];
+        if (!page) continue;
+        const { width: pw, height: ph } = page.getSize();
+        const x = bbox.x * pw;
+        const y = ph - (bbox.y + bbox.h) * ph;
+        const fontSize = Math.max(8, Math.min(14, bbox.h * ph * 0.7));
+        page.drawText(String(value), {
+          x: x + 2,
+          y: y + 2,
+          size: fontSize,
+          font: helv,
+          color: rgb(0, 0, 0),
+        });
+        filled++;
+      }
+    }
+
+    const outBytes = await pdf.save();
+    const outPath = `filled/${document_id}.pdf`;
+    const { error: upErr } = await supabase.storage
+      .from("documents")
+      .upload(outPath, outBytes, { contentType: "application/pdf", upsert: true });
+    if (upErr) return json({ error: "Upload failed: " + upErr.message }, 500);
+
+    const { data: signed } = await supabase.storage
+      .from("documents")
+      .createSignedUrl(outPath, 60 * 60);
+
+    await supabase
+      .from("documents")
+      .update({ status: "filled", fields_filled: filled })
+      .eq("id", document_id);
+
+    await logAudit(req, {
+      user_id: userId,
+      action: "fill_document",
+      resource_type: "document",
+      resource_id: document_id,
+      metadata: { filled, method: acroFilled > 0 ? "acroform" : "overlay" },
+    });
+
+    return json({
+      filled_url: signed?.signedUrl ?? null,
+      file_path: outPath,
+      fields_filled: filled,
+      method: acroFilled > 0 ? "acroform" : "overlay",
+    });
+  } catch (e) {
+    console.error("fill-document error", e);
+    return json({ error: e instanceof Error ? e.message : "Unknown error" }, 500);
+  }
+});
