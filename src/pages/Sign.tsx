@@ -109,9 +109,22 @@ export default function Sign() {
         <Card className="overflow-hidden">
           <CardContent className="p-0">
             {doc.signed_url && doc.mime_type?.includes("pdf") ? (
-              <object data={doc.signed_url} type="application/pdf" className="h-[700px] w-full">
-                <iframe src={doc.signed_url} title="Document" className="h-[700px] w-full" />
-              </object>
+              <div className="relative">
+                <iframe
+                  src={`${doc.signed_url}#view=FitH&toolbar=1`}
+                  title="Document"
+                  className="h-[60vh] w-full bg-muted md:h-[700px]"
+                  sandbox="allow-same-origin allow-scripts allow-popups allow-forms"
+                />
+                <a
+                  href={doc.signed_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="absolute right-3 top-3 rounded-md bg-background/90 px-3 py-1 text-xs font-medium shadow hover:bg-background"
+                >
+                  Open in new tab ↗
+                </a>
+              </div>
             ) : (
               <div className="flex h-[400px] items-center justify-center text-sm text-muted-foreground">
                 <div className="text-center">

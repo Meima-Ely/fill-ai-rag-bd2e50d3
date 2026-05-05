@@ -46,7 +46,7 @@ Deno.serve(async (req) => {
     let signedUrl: string | null = null;
     if (doc?.file_path) {
       const { data: signed } = await supabase.storage
-        .from("documents").createSignedUrl(doc.file_path, 3600);
+        .from("documents").createSignedUrl(doc.file_path, 86400);
       signedUrl = signed?.signedUrl ?? null;
     }
 
