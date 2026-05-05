@@ -50,6 +50,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { EmailComposer } from "@/components/EmailComposer";
 import { PDFEditor, type EditorField, type FieldType as EditorFieldType } from "@/components/PDFEditor";
+import { SignaturePad } from "@/components/SignaturePad";
 import { Pencil } from "lucide-react";
 
 const MAX_BYTES = 20 * 1024 * 1024;
@@ -300,7 +301,14 @@ export default function Upload() {
         )}
       </div>
 
-      <SignatureDialog open={signOpen} onOpenChange={setSignOpen} />
+      <SignaturePad
+        open={signOpen}
+        onOpenChange={setSignOpen}
+        saveToProfile
+        onAdopt={() => {
+          toast.success("Signature saved");
+        }}
+      />
       <EmailComposer
         open={emailOpen}
         onOpenChange={setEmailOpen}
@@ -806,34 +814,6 @@ function ExportStep({
 }
 
 /* ---------- Modals ---------- */
-
-function SignatureDialog({
-  open,
-  onOpenChange,
-}: {
-  open: boolean;
-  onOpenChange: (o: boolean) => void;
-}) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Add signature</DialogTitle>
-        </DialogHeader>
-        <div className="rounded-lg border border-dashed border-border bg-muted/30 p-10 text-center text-sm text-muted-foreground">
-          <PenLine className="mx-auto mb-2 h-8 w-8" />
-          Signature pad coming soon — draw, type, or upload.
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button onClick={() => { toast.success("Signature saved (demo)"); onOpenChange(false); }}>
-            Save
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
 
 function EmailDialog({
   open,
