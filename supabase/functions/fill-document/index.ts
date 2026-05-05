@@ -28,22 +28,18 @@ interface FillBody {
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
-  let documentIdForFallback: string | null = null;
-  let supabaseForFallback: ReturnType<typeof createClient> | null = null;
-
   try {
     const authHeader = req.headers.get("Authorization");
     if (!authHeader?.startsWith("Bearer ")) return json({ error: "Unauthorized" }, 401);
 
     const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
-    supabaseForFallback = supabase;
     const { data: userData, error: userErr } = await supabase.auth.getUser(
       authHeader.replace("Bearer ", ""),
     );
     if (userErr || !userData.user) return json({ error: "Invalid token" }, 401);
     const userId = userData.user.id;
 
-    const { rateLimit, rateLimitResponse, logAudit } = await import("../_shared/security.ts");
+    const { rateLimit, logAudit } = await import("../_shared/security.ts");
     const apiRl = await rateLimit({ userId, bucket: "api", limit: 100, windowSeconds: 60 });
     if (!apiRl.allowed) {
       await logAudit(req, { user_id: userId, action: "rate_limited", resource_type: "api", success: false });
@@ -70,8 +66,6 @@ serve(async (req) => {
     if (!document_id || typeof field_values !== "object" || field_values === null) {
       return json({ error: "document_id and field_values are required" }, 400);
     }
-    documentIdForFallback = document_id;
-
     const { data: doc, error: docErr } = await supabase
       .from("documents")
       .select("*")
