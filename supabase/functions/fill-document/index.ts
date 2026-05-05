@@ -261,7 +261,37 @@ serve(async (req) => {
       method,
     });
   } catch (e) {
-    console.error("fill-document error", e);
-    return json({ error: e instanceof Error ? e.message : "Unknown error" }, 500);
+    const message = e instanceof Error ? e.message : "Unknown error";
+    console.error("[fill-document] fatal error", { message, documentIdForFallback });
+
+    // Try to return the original PDF as a signed URL so the client can still proceed.
+    try {
+      if (supabaseForFallback && documentIdForFallback) {
+        const { data: doc } = await supabaseForFallback
+          .from("documents")
+          .select("file_path")
+          .eq("id", documentIdForFallback)
+          .single();
+        if (doc?.file_path) {
+          const { data: signed } = await supabaseForFallback.storage
+            .from("documents")
+            .createSignedUrl(doc.file_path, 60 * 60);
+          if (signed?.signedUrl) {
+            return json({
+              partial: true,
+              error: message,
+              filled_url: signed.signedUrl,
+              file_path: doc.file_path,
+              fields_filled: 0,
+              method: "fallback_original",
+            }, 200);
+          }
+        }
+      }
+    } catch (fallbackErr) {
+      console.error("[fill-document] fallback failed", fallbackErr);
+    }
+
+    return json({ partial: true, error: message, filled_url: null }, 200);
   }
 });
