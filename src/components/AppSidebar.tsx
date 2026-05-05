@@ -29,7 +29,7 @@ import {
 } from "@/components/ui/sidebar";
 
 const mainItems = [
-  { title: "Dashboard", url: "/", icon: LayoutDashboard },
+  { title: "Dashboard", url: "/dashboard", icon: LayoutDashboard },
   { title: "Upload & Fill", url: "/upload", icon: FileUp },
   { title: "Documents", url: "/documents", icon: FileText },
   { title: "Knowledge Base", url: "/rag", icon: Database },

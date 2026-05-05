@@ -18,7 +18,7 @@ export default function Auth() {
   const [busy, setBusy] = useState(false);
 
   if (loading) return null;
-  if (session) return <Navigate to="/" replace />;
+  if (session) return <Navigate to="/dashboard" replace />;
 
   const handleSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -26,7 +26,7 @@ export default function Auth() {
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     setBusy(false);
     if (error) return toast.error(error.message);
-    navigate("/");
+    navigate("/dashboard");
   };
 
   const handleSignUp = async (e: React.FormEvent) => {
