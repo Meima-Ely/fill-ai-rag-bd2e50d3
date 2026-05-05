@@ -1,48 +1,83 @@
-# Edge function `fill-document` + page de doc API publique
+# Réalisation Niveau 2 + Niveau 3 MCP
 
-## État actuel
+## Niveau 2 — Edge function MCP interne
 
-Sur les 5 edge functions demandées, **4 existent déjà** :
-- `analyze-document`, `index-rag`, `search-rag`, `generate-email-content`
+**Nouvelle edge function** `supabase/functions/mcp/index.ts`
+- Stack : `mcp-lite` (npm:mcp-lite@^0.10.0) + `Hono` via Streamable HTTP
+- Auth : Bearer JWT validé via `supabase.auth.getClaims(token)` (token long-life généré dans le workspace, ou JWT user standard)
+- CORS : headers complets incluant `Accept: application/json, text/event-stream`
+- Config : entrée dédiée dans `supabase/config.toml` avec `verify_jwt = false` (validation faite en code)
 
-**Manquante** : `fill-document` (remplissage PDF + upload).
+**Tools MCP exposés** (proxy vers les edge functions existantes) :
+1. `list_documents` → `SELECT` sur table `documents` filtré par workspace du user
+2. `analyze_document` → invoke `analyze-document` (détection champs PDF/Word)
+3. `fill_document` → invoke `fill-document` (remplissage IA)
+4. `search_rag` → invoke `search-rag` (mémoire RAG)
+5. `create_signature_request` → invoke `create-signature-request`
+6. `send_email` → invoke `send-email`
 
-La page `/docs/api` n'existe pas non plus.
+Chaque tool reçoit le JWT du caller et le repasse en `Authorization` aux fonctions internes pour respecter RLS.
 
-## À créer
+**Endpoint final** : `https://fohulvlhlsqbszmyczit.supabase.co/functions/v1/mcp`
 
-### 1. `supabase/functions/fill-document/index.ts`
+## Niveau 3 — UI & Documentation
 
-- Auth : `getUser(token)`, ownership check `documents.user_id = auth.uid()`
-- Rate limiting partagé (`api` 100/min, `fill` 10/h) via `_shared/security.ts` + audit log
-- Charge le PDF depuis le bucket `documents`
-- **AcroForm en priorité** (pdf-lib `getForm`) : remplit text/checkbox/dropdown/radio par nom de champ
-- **Fallback overlay** : si aucun champ AcroForm rempli, lit `document_fields.bbox` (x/y/w/h normalisés) et `drawText` aux coordonnées (page = `page_number - 1`, conversion top-left → bottom-left)
-- Option `flatten` (default true) après remplissage AcroForm
-- Upload vers `documents/filled/{document_id}.pdf` (`upsert: true`)
-- Génère une signed URL 1h, met à jour `documents.status='filled'`, `fields_filled`
-- Réponse : `{ filled_url, file_path, fields_filled, method: 'acroform'|'overlay' }`
-- DOCX non supporté côté serveur (415) — on renvoie une erreur claire
+### A. Page `/docs/mcp` (`src/pages/McpDocs.tsx`)
+Page publique avec :
+- Présentation MCP + cas d'usage (Claude Desktop, Cursor, ChatGPT Agents)
+- Endpoint URL à copier
+- Snippet JSON `claude_desktop_config.json` pré-rempli :
+```text
+{
+  "mcpServers": {
+    "fillai": {
+      "url": "https://.../functions/v1/mcp",
+      "headers": { "Authorization": "Bearer <TOKEN>" }
+    }
+  }
+}
+```
+- Liste des tools disponibles avec descriptions
+- Lien vers Workspace pour générer le token
+- Route ajoutée dans `src/App.tsx`
 
-### 2. `src/pages/ApiDocs.tsx` + route `/docs/api`
+### B. Générateur de token MCP dans `src/pages/Workspace.tsx`
+Nouvelle Card "MCP Access" :
+- Bouton "Generate MCP token" → appelle nouvelle edge function `generate-mcp-token`
+- Affichage one-time du token (masqué par défaut, copy-to-clipboard)
+- Liste des tokens actifs (label, created_at, last_used_at) avec bouton Révoquer
 
-Layout 3 colonnes (sidebar gauche / contenu centre / exemples code droite), inspiré Stripe :
-- **Sidebar** : Authentication, Endpoints (analyze-document, fill-document, search-rag, create-signature-request), Errors, TypeScript SDK
-- **Authentication** : explication du Bearer token (anon key + JWT utilisateur), header `Authorization`
-- **Endpoints documentés** : description, body params (table), response shape, snippets curl + JS (`supabase.functions.invoke`) + Python (`requests`)
-- **Errors** : table 400 / 401 / 403 / 404 / 413 / 429 / 500 avec causes
-- **TypeScript SDK** : section informative avec snippet `import { FillAI } from '@braindcode/fillai-sdk'` (le package n'existe pas réellement — juste un exemple d'usage envisagé)
-- Page **publique** (ajoutée au routing avant le guard auth si présent)
-- Composant `<CodeBlock>` simple avec onglets curl/js/python (pas de lib externe, juste tabs shadcn)
-- Tokens du design system uniquement (bg/foreground/muted/primary, etc.)
+**Migration DB** :
+```text
+table public.mcp_tokens (
+  id uuid pk, workspace_id uuid fk, user_id uuid,
+  token_hash text unique, label text,
+  created_at, last_used_at, revoked_at
+)
+```
++ RLS : seuls les membres du workspace voient/créent/révoquent leurs tokens
++ Le token brut renvoyé une seule fois ; on stocke le hash SHA-256
 
-### 3. Routing
+**Edge function `generate-mcp-token`** : crée un JWT signé (HS256 avec `SUPABASE_SECRET_KEYS`) avec `sub=user_id`, `workspace_id`, `exp` longue (1 an), enregistre le hash en DB.
 
-- Ajouter dans `src/App.tsx` : `<Route path="/docs/api" element={<ApiDocs />} />`
-- Lien discret depuis Connectors / Settings vers `/docs/api` (optionnel)
+L'edge `mcp` accepte les deux types de Bearer : JWT Supabase user standard OU JWT MCP custom (vérifié contre `mcp_tokens.token_hash`).
 
-## Hors scope
+### C. Bloc landing "MCP-ready"
+Ajout dans `src/pages/Landing.tsx` d'une section :
+- Titre "Connect FillAI to your AI agents"
+- Logos Claude / Cursor / ChatGPT
+- CTA "Read MCP docs" → `/docs/mcp`
 
-- Pas de génération réelle du SDK npm `@braindcode/fillai-sdk` (juste documenté).
-- Pas de modification des 4 edge functions existantes.
-- Pas de versioning d'API ni de changelog (à demander séparément si voulu).
+## Récap des fichiers
+
+Créés :
+- `supabase/functions/mcp/index.ts`
+- `supabase/functions/generate-mcp-token/index.ts`
+- `src/pages/McpDocs.tsx`
+- migration SQL pour `mcp_tokens`
+
+Modifiés :
+- `src/App.tsx` (route `/docs/mcp`)
+- `src/pages/Workspace.tsx` (Card MCP tokens)
+- `src/pages/Landing.tsx` (section MCP-ready)
+- `supabase/config.toml` (entrée fonction `mcp`)
