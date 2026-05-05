@@ -31,6 +31,7 @@ const App = () => (
           <Route path="/auth" element={<Auth />} />
           <Route path="/sign/:token" element={<Sign />} />
           <Route path="/invite/:token" element={<Invite />} />
+          <Route path="/docs/api" element={<ApiDocs />} />
           <Route element={<AppLayout />}>
             <Route path="/" element={<Dashboard />} />
             <Route path="/upload" element={<Upload />} />
