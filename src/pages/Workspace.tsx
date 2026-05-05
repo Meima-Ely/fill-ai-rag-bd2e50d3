@@ -22,13 +22,48 @@ const PLAN_VARIANT: Record<string, "default" | "secondary" | "outline"> = {
   free: "secondary", pro: "default", enterprise: "outline",
 };
 
+type McpToken = { id: string; label: string; token_prefix: string; created_at: string; last_used_at: string | null; revoked_at: string | null };
+
 export default function Workspace() {
   const [ws, setWs] = useState<WS | null>(null);
   const [name, setName] = useState("");
   const [saving, setSaving] = useState(false);
   const [showKey, setShowKey] = useState(false);
+  const [mcpTokens, setMcpTokens] = useState<McpToken[]>([]);
+  const [mcpLabel, setMcpLabel] = useState("");
+  const [mcpCreating, setMcpCreating] = useState(false);
+  const [newToken, setNewToken] = useState<string | null>(null);
 
   useEffect(() => { load(); }, []);
+  useEffect(() => { if (ws) loadMcp(ws.id); }, [ws?.id]);
+
+  async function loadMcp(workspaceId: string) {
+    const { data } = await supabase
+      .from("mcp_tokens")
+      .select("id,label,token_prefix,created_at,last_used_at,revoked_at")
+      .eq("workspace_id", workspaceId)
+      .is("revoked_at", null)
+      .order("created_at", { ascending: false });
+    setMcpTokens((data ?? []) as McpToken[]);
+  }
+
+  async function createMcpToken() {
+    if (!ws) return;
+    setMcpCreating(true);
+    const { data, error } = await supabase.functions.invoke("generate-mcp-token", {
+      body: { workspace_id: ws.id, label: mcpLabel || "MCP Token" },
+    });
+    setMcpCreating(false);
+    if (error) { toast.error(error.message); return; }
+    setNewToken((data as { token: string }).token);
+    setMcpLabel("");
+    loadMcp(ws.id);
+  }
+
+  async function revokeMcp(id: string) {
+    const { error } = await supabase.from("mcp_tokens").update({ revoked_at: new Date().toISOString() }).eq("id", id);
+    if (error) toast.error(error.message); else { toast.success("Token revoked"); ws && loadMcp(ws.id); }
+  }
 
   async function load() {
     const { data: u } = await supabase.auth.getUser();
