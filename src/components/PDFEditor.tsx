@@ -658,6 +658,15 @@ export function PDFEditor({
                               onCheckedChange={(v) => commitField(f.id, { value: v ? "true" : "false" })}
                             />
                           </div>
+                        ) : f.type === "signature" ? (
+                          <div className="space-y-2">
+                            {f.value?.startsWith("data:image/") ? (
+                              <img src={f.value} alt="Signature" className="max-h-16 rounded border bg-background p-1" />
+                            ) : null}
+                            <Button size="sm" variant="outline" className="w-full" onClick={() => setSigningFieldId(f.id)}>
+                              {f.value ? "Change signature" : "Sign here"}
+                            </Button>
+                          </div>
                         ) : (
                           <Input
                             className="h-8 text-xs"
@@ -665,7 +674,7 @@ export function PDFEditor({
                             value={f.value ?? ""}
                             onChange={(e) => updateField(f.id, { value: e.target.value })}
                             onBlur={(e) => commitField(f.id, { value: e.target.value })}
-                            placeholder={f.type === "signature" ? "Signature text" : "Value"}
+                            placeholder="Value"
                           />
                         )}
 
