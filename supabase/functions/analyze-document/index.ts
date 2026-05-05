@@ -108,7 +108,7 @@ serve(async (req) => {
           {
             role: "system",
             content:
-              "You analyze documents (PDF or DOCX) and detect every fillable field. Return only fields the user must fill (no static text). Estimate confidence between 0 and 1 based on label clarity.",
+              "You analyze documents (PDF or DOCX) and detect every fillable field. Return only fields the user must fill (no static text). For EACH field you MUST return a bbox with x, y, w, h expressed as PERCENTAGES of the page (0-100), where (x, y) is the TOP-LEFT corner of the fillable area (the blank line, box, or checkbox region) and (w, h) is its width/height. Be precise — these coordinates are used to draw the value directly onto the PDF. Estimate confidence between 0 and 1 based on label clarity.",
           },
           {
             role: "user",
@@ -154,6 +154,18 @@ serve(async (req) => {
                         page_number: { type: "integer" },
                         confidence: { type: "number", minimum: 0, maximum: 1 },
                         required: { type: "boolean" },
+                        bbox: {
+                          type: "object",
+                          description: "Bounding box of the fillable area in percentage of the page (0-100). x,y are top-left.",
+                          properties: {
+                            x: { type: "number", minimum: 0, maximum: 100 },
+                            y: { type: "number", minimum: 0, maximum: 100 },
+                            w: { type: "number", minimum: 0, maximum: 100 },
+                            h: { type: "number", minimum: 0, maximum: 100 },
+                          },
+                          required: ["x", "y", "w", "h"],
+                          additionalProperties: false,
+                        },
                       },
                       required: [
                         "field_name",
@@ -161,6 +173,7 @@ serve(async (req) => {
                         "page_number",
                         "confidence",
                         "required",
+                        "bbox",
                       ],
                       additionalProperties: false,
                     },
@@ -218,6 +231,9 @@ serve(async (req) => {
         page_number: f.page_number ?? 1,
         confidence: f.confidence ?? null,
         required: !!f.required,
+        bbox: f.bbox && typeof f.bbox === "object"
+          ? { x: Number(f.bbox.x), y: Number(f.bbox.y), w: Number(f.bbox.w), h: Number(f.bbox.h) }
+          : null,
       }));
       await supabase.from("document_fields").insert(rows);
     }
