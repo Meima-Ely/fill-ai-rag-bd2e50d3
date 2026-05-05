@@ -101,6 +101,16 @@ Deno.serve(async (req) => {
       });
     }
 
+    // RAG source limit (Free=3 max, Pro=unlimited)
+    const { checkRagSourcesLimit } = await import("../_shared/entitlements.ts");
+    const ragLimit = await checkRagSourcesLimit(user.id, "sandbox");
+    if (!ragLimit.allowed) {
+      return new Response(JSON.stringify({
+        error: "upgrade_required",
+        message: `Free plan limited to ${ragLimit.quota} RAG sources. Upgrade to Pro for unlimited sources.`,
+      }), { status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
+
     const { data: source, error: srcErr } = await supabase
       .from("rag_sources")
       .select("*")
