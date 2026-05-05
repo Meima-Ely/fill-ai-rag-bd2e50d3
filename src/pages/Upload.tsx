@@ -522,6 +522,26 @@ function FillStep({
   onContinue: () => void;
 }) {
   const [savingId, setSavingId] = useState<string | null>(null);
+  const [editorOpen, setEditorOpen] = useState(false);
+
+  const editorFields: EditorField[] = fields.map((f) => {
+    const allowed: EditorFieldType[] = ["text", "checkbox", "date", "number", "signature"];
+    const type = (allowed.includes(f.field_type as EditorFieldType)
+      ? f.field_type
+      : "text") as EditorFieldType;
+    return {
+      id: f.id,
+      page: f.page_number,
+      type,
+      origin: "auto",
+      x: 0.1, y: 0.1 + (fields.indexOf(f) % 10) * 0.05,
+      width: 0.3, height: 0.03,
+      value: f.value ?? undefined,
+      label: f.field_name,
+      required: f.required,
+      confidence: f.confidence ?? undefined,
+    };
+  });
 
   async function updateField(id: string, value: string) {
     setFields(fields.map((f) => (f.id === id ? { ...f, value, source: f.source ?? "user" } : f)));
