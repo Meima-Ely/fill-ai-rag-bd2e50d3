@@ -118,6 +118,53 @@ export type Database = {
         }
         Relationships: []
       }
+      invitations: {
+        Row: {
+          created_at: string
+          email: string
+          expires_at: string
+          id: string
+          invited_by: string
+          last_sent_at: string
+          role: Database["public"]["Enums"]["workspace_role"]
+          status: Database["public"]["Enums"]["invitation_status"]
+          token: string
+          workspace_id: string
+        }
+        Insert: {
+          created_at?: string
+          email: string
+          expires_at?: string
+          id?: string
+          invited_by: string
+          last_sent_at?: string
+          role?: Database["public"]["Enums"]["workspace_role"]
+          status?: Database["public"]["Enums"]["invitation_status"]
+          token?: string
+          workspace_id: string
+        }
+        Update: {
+          created_at?: string
+          email?: string
+          expires_at?: string
+          id?: string
+          invited_by?: string
+          last_sent_at?: string
+          role?: Database["public"]["Enums"]["workspace_role"]
+          status?: Database["public"]["Enums"]["invitation_status"]
+          token?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "invitations_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       rag_chunks: {
         Row: {
           chunk_index: number
@@ -353,28 +400,75 @@ export type Database = {
         }
         Relationships: []
       }
+      workspace_members: {
+        Row: {
+          id: string
+          joined_at: string
+          last_active_at: string
+          role: Database["public"]["Enums"]["workspace_role"]
+          user_id: string
+          workspace_id: string
+        }
+        Insert: {
+          id?: string
+          joined_at?: string
+          last_active_at?: string
+          role?: Database["public"]["Enums"]["workspace_role"]
+          user_id: string
+          workspace_id: string
+        }
+        Update: {
+          id?: string
+          joined_at?: string
+          last_active_at?: string
+          role?: Database["public"]["Enums"]["workspace_role"]
+          user_id?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workspace_members_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       workspaces: {
         Row: {
+          api_key: string
           brand_config: Json
           created_at: string
+          email_config: Json
           id: string
+          logo_url: string | null
           name: string | null
+          plan: string
           updated_at: string
           user_id: string
         }
         Insert: {
+          api_key?: string
           brand_config?: Json
           created_at?: string
+          email_config?: Json
           id?: string
+          logo_url?: string | null
           name?: string | null
+          plan?: string
           updated_at?: string
           user_id: string
         }
         Update: {
+          api_key?: string
           brand_config?: Json
           created_at?: string
+          email_config?: Json
           id?: string
+          logo_url?: string | null
           name?: string | null
+          plan?: string
           updated_at?: string
           user_id?: string
         }
@@ -385,7 +479,18 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      has_workspace_role: {
+        Args: {
+          _roles: Database["public"]["Enums"]["workspace_role"][]
+          _user_id: string
+          _workspace_id: string
+        }
+        Returns: boolean
+      }
+      is_workspace_member: {
+        Args: { _user_id: string; _workspace_id: string }
+        Returns: boolean
+      }
     }
     Enums: {
       document_status:
@@ -408,9 +513,11 @@ export type Database = {
         | "checkbox"
         | "signature"
         | "select"
+      invitation_status: "pending" | "accepted" | "revoked" | "expired"
       rag_source_status: "indexing" | "ready" | "error"
       rag_source_type: "pdf" | "docx" | "xlsx" | "txt" | "json" | "csv"
       signature_status: "pending" | "viewed" | "signed" | "declined" | "expired"
+      workspace_role: "owner" | "admin" | "editor" | "viewer"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -560,9 +667,11 @@ export const Constants = {
         "signature",
         "select",
       ],
+      invitation_status: ["pending", "accepted", "revoked", "expired"],
       rag_source_status: ["indexing", "ready", "error"],
       rag_source_type: ["pdf", "docx", "xlsx", "txt", "json", "csv"],
       signature_status: ["pending", "viewed", "signed", "declined", "expired"],
+      workspace_role: ["owner", "admin", "editor", "viewer"],
     },
   },
 } as const
