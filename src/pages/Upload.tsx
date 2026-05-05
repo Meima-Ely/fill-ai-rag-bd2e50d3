@@ -675,6 +675,43 @@ function FillStep({
   );
 }
 
+function SignatureFieldInput({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <>
+      <div className="space-y-2">
+        <div className="rounded-lg border bg-muted/30 p-3">
+          {value?.startsWith("data:image/") ? (
+            <img src={value} alt="Signature preview" className="mx-auto max-h-20" />
+          ) : (
+            <p className="py-4 text-center text-xs text-muted-foreground">
+              No signature added yet
+            </p>
+          )}
+        </div>
+        <Button type="button" variant="outline" className="w-full" onClick={() => setOpen(true)}>
+          <PenLine className="mr-2 h-4 w-4" />
+          {value ? "Change signature" : "Add signature"}
+        </Button>
+      </div>
+
+      <SignaturePad
+        open={open}
+        onOpenChange={setOpen}
+        saveToProfile
+        onAdopt={onChange}
+      />
+    </>
+  );
+}
+
 function FieldInput({
   field,
   onChange,
@@ -684,6 +721,8 @@ function FieldInput({
 }) {
   const value = field.value ?? "";
   switch (field.field_type) {
+    case "signature":
+      return <SignatureFieldInput value={value} onChange={onChange} />;
     case "date":
       return <Input type="date" value={value} onChange={(e) => onChange(e.target.value)} />;
     case "number":
