@@ -1,57 +1,67 @@
-## Problème
+## Objectif
+Corriger l’aperçu PDF sur la page Upload & Fill (`/upload`) quand Chrome bloque l’affichage des PDF chargés depuis une URL externe de stockage. Le rendu doit fonctionner dans l’app, sans dépendre d’un `iframe` pointant directement vers une URL distante.
 
-Quand un signataire reçoit l'email et clique sur le lien `/sign/:token`, le PDF ne s'affiche pas dans le navigateur (page blanche / blocage Chrome). Cause : `src/pages/Sign.tsx` utilise la balise `<object data=... type="application/pdf">`, que Chrome bloque pour les URLs cross-origin signées Supabase Storage (même cause que le bug déjà corrigé sur `/upload`).
+## Ce que je vais faire
 
-Conséquence : le signataire ne peut pas relire le document avant de signer, ce qui casse tout le flux de signature à distance.
+### 1. Remplacer l’aperçu distant par un aperçu basé sur Blob local
+Dans `src/pages/Upload.tsx` :
+- conserver la récupération de l’URL signée du PDF (`createSignedUrl`) pour l’accès au fichier,
+- ajouter une étape de téléchargement du PDF via `fetch(previewUrl)` ou `fetch(filled_url)`,
+- convertir la réponse en `Blob`,
+- créer une URL locale avec `URL.createObjectURL(blob)`,
+- utiliser cette URL locale pour l’aperçu PDF.
 
-## Correction
+Résultat : Chrome ne verra plus un `iframe` vers un domaine externe, mais un `blob:` local, ce qui contourne le blocage.
 
-### 1. `src/pages/Sign.tsx` — Visionneuse PDF robuste
+### 2. Réutiliser l’infrastructure PDF déjà présente dans le projet
+Le projet a déjà `react-pdf` et `pdfjs-dist`, et `PDFEditor.tsx` configure déjà le worker PDF.js.
+Je vais donc implémenter l’une de ces deux approches, avec priorité à la plus légère et robuste pour ce cas :
+- soit un viewer simple basé sur `react-pdf`,
+- soit garder un `iframe`, mais uniquement avec une `blob:` URL locale.
 
-Remplacer le bloc `<object>…<iframe>` par un `<iframe>` direct (même pattern que `Upload.tsx`) :
+Vu le besoin exprimé et l’existant, l’option la plus sûre est :
+- charger le PDF en Blob,
+- afficher l’aperçu avec une URL `blob:`,
+- garder une interface simple et stable.
 
-- `src` = `signed_url + "#view=FitH&toolbar=1"` pour un zoom adapté
-- `sandbox="allow-same-origin allow-scripts allow-popups allow-forms"` pour la sécurité tout en permettant le rendu
-- Hauteur responsive : `h-[60vh] md:h-[700px]`
-- Bouton fallback **« Ouvrir dans un nouvel onglet ↗ »** (lien vers `signed_url`) pour les navigateurs où l'iframe PDF reste bloquée (mobile Chrome strict, certains AdBlock)
-- Fallback texte si `signed_url` est `null` (déjà géré, conservé)
+### 3. Faire utiliser au bouton “Open in new tab” la bonne URL
+Le bouton “Open in new tab” sera mis à jour pour ouvrir :
+- en priorité la `blob:` URL locale si elle existe,
+- sinon l’URL signée du fichier comme fallback.
 
-### 2. `supabase/functions/get-signature-request/index.ts` — URL signée plus longue
+Ainsi, même si l’aperçu intégré échoue, l’ouverture manuelle reste possible.
 
-Actuellement la `signed_url` expire après **3600 s (1 h)**. Si le signataire ouvre l'email plusieurs heures plus tard puis recharge, l'iframe affiche une erreur 400. 
+### 4. Gérer les états d’attente et d’erreur
+Je vais améliorer `PdfPreview` pour gérer clairement :
+- `filled_url` / `previewUrl` absent : afficher “Generating preview...”
+- chargement du Blob : afficher un état de chargement
+- échec du fetch ou du rendu : afficher un message de fallback propre
+- fichier non-PDF : conserver le message “Preview not available for this file type.”
 
-- Étendre la durée à **24 h** (`createSignedUrl(file_path, 86400)`), cohérent avec la durée de vie typique d'une demande de signature.
+### 5. Nettoyer les URL Blob pour éviter les fuites mémoire
+J’ajouterai le nettoyage avec `URL.revokeObjectURL(...)` quand :
+- le composant change de document,
+- une nouvelle preview remplace l’ancienne,
+- le composant est démonté.
 
-### 3. Vérification du flux email → signature
+## Détails techniques
+- Fichier principal : `src/pages/Upload.tsx`
+- Références existantes réutilisées :
+  - `src/components/PDFEditor.tsx` pour la config `pdfjs-dist`
+  - flux actuel `createSignedUrl(...)`
+  - flux actuel `fill-document` qui renvoie `filled_url`
 
-Aucun changement nécessaire dans `create-signature-request` ni `submit-signature` — la chaîne est déjà fonctionnelle :
-
+### Flux cible
 ```text
-[create-signature-request] 
-   → INSERT signature_requests (token, status=pending)
-   → Resend email avec lien {origin}/sign/{token}
-
-[Signataire clique le lien]
-   → /sign/:token (Sign.tsx)
-   → fetch get-signature-request?token=…
-       → renvoie request + document.signed_url (PDF)
-   → iframe affiche le PDF  ← CORRIGÉ
-   → SignaturePad → signature_data (dataURL PNG)
-   → submit-signature { token, signature_data }
-       → UPDATE status=signed, signed_at, ip_address
-       → email de confirmation
+Storage signed URL
+  -> fetch PDF as Blob
+  -> URL.createObjectURL(blob)
+  -> preview uses blob: URL
+  -> Open in new tab uses blob: URL (fallback: signed URL)
 ```
 
-## Test dans le preview
-
-1. Connecté en compte **Pro** (la création de demande est gated Pro), aller sur **Documents**, ouvrir un PDF, cliquer **Request signature**.
-2. Renseigner un email de test que vous pouvez consulter, envoyer.
-3. Ouvrir l'email reçu → cliquer **Review & sign**.
-4. Vérifier que le PDF s'affiche dans l'iframe (plus de page bloquée Chrome). Si l'iframe reste vide, cliquer **Ouvrir dans un nouvel onglet ↗**.
-5. Cliquer **Add signature**, dessiner ou taper la signature, **Adopt**, puis **Submit signature**.
-6. Vérifier le badge **Signed** + l'email de confirmation reçu par le signataire.
-
-## Fichiers modifiés
-
-- `src/pages/Sign.tsx` (visionneuse PDF iframe + fallback)
-- `supabase/functions/get-signature-request/index.ts` (TTL signed URL → 24 h)
+## Résultat attendu
+- Plus de page “This page has been blocked by Chrome” dans `/upload`
+- L’aperçu PDF fonctionne dans les étapes Fill et Export
+- Le bouton “Open in new tab” reste visible et ouvre bien le document
+- Le cas sans `filled_url` affiche “Generating preview...” au lieu d’un aperçu cassé

@@ -796,7 +796,53 @@ function FieldInput({
 }
 
 function PdfPreview({ url, mime }: { url: string | null; mime: string }) {
-  if (!url || !mime.includes("pdf")) {
+  const [blobUrl, setBlobUrl] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [fetchError, setFetchError] = useState<string | null>(null);
+
+  const isPdf = !!url && mime.includes("pdf");
+
+  useEffect(() => {
+    if (!isPdf || !url) {
+      setBlobUrl(null);
+      return;
+    }
+    let cancelled = false;
+    let createdUrl: string | null = null;
+    setLoading(true);
+    setFetchError(null);
+    (async () => {
+      try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const blob = await res.blob();
+        if (cancelled) return;
+        createdUrl = URL.createObjectURL(blob);
+        setBlobUrl(createdUrl);
+      } catch (e) {
+        if (!cancelled) setFetchError(e instanceof Error ? e.message : "Failed to load PDF");
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+      if (createdUrl) URL.revokeObjectURL(createdUrl);
+    };
+  }, [url, isPdf]);
+
+  if (!url) {
+    return (
+      <div className="flex h-full min-h-[400px] items-center justify-center bg-muted/30 p-8 text-center text-sm text-muted-foreground">
+        <div>
+          <Loader2 className="mx-auto mb-2 h-6 w-6 animate-spin" />
+          Generating preview…
+        </div>
+      </div>
+    );
+  }
+
+  if (!isPdf) {
     return (
       <div className="flex h-full min-h-[400px] items-center justify-center bg-muted/30 p-8 text-center text-sm text-muted-foreground">
         <div>
@@ -806,24 +852,38 @@ function PdfPreview({ url, mime }: { url: string | null; mime: string }) {
       </div>
     );
   }
-  // Use iframe (not <object>) — Chrome blocks PDF plugin embedding via <object>
-  // for many cross-origin URLs. #view=FitH improves default zoom.
-  const src = `${url}#view=FitH&toolbar=1`;
+
+  const openUrl = blobUrl ?? url;
+  const iframeSrc = blobUrl ? `${blobUrl}#view=FitH&toolbar=1` : null;
+
   return (
     <div className="relative">
-      <iframe
-        src={src}
-        title="PDF preview"
-        className="h-[60vh] w-full bg-muted md:h-[700px]"
-        sandbox="allow-same-origin allow-scripts allow-popups allow-forms"
-      />
+      {loading && !iframeSrc && (
+        <div className="flex h-[60vh] w-full items-center justify-center bg-muted md:h-[700px]">
+          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+        </div>
+      )}
+      {iframeSrc && (
+        <iframe
+          src={iframeSrc}
+          title="PDF preview"
+          className="h-[60vh] w-full bg-muted md:h-[700px]"
+        />
+      )}
+      {fetchError && !iframeSrc && (
+        <div className="flex h-[60vh] w-full flex-col items-center justify-center gap-2 bg-muted p-6 text-center text-sm text-muted-foreground md:h-[700px]">
+          <AlertCircle className="h-6 w-6 text-destructive" />
+          <p>Unable to render the PDF here ({fetchError}).</p>
+          <p>Use “Open in new tab” to view the document.</p>
+        </div>
+      )}
       <Button
         asChild
         variant="secondary"
         size="sm"
         className="absolute right-3 top-3 z-10 shadow-sm"
       >
-        <a href={url} target="_blank" rel="noopener noreferrer">
+        <a href={openUrl} target="_blank" rel="noopener noreferrer">
           Open in new tab ↗
         </a>
       </Button>
