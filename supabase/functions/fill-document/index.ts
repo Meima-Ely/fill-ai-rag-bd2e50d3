@@ -253,7 +253,7 @@ serve(async (req) => {
       filled_url: signed?.signedUrl ?? null,
       file_path: outPath,
       fields_filled: filled,
-      method: acroFilled > 0 ? "acroform" : "overlay",
+      method,
     });
   } catch (e) {
     console.error("fill-document error", e);
