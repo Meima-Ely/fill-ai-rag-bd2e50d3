@@ -112,6 +112,27 @@ export type Database = {
           },
         ]
       }
+      document_usage: {
+        Row: {
+          count: number
+          id: string
+          period_month: string
+          user_id: string
+        }
+        Insert: {
+          count?: number
+          id?: string
+          period_month: string
+          user_id: string
+        }
+        Update: {
+          count?: number
+          id?: string
+          period_month?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       documents: {
         Row: {
           created_at: string
@@ -676,6 +697,14 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      check_document_quota: {
+        Args: { _env: string; _user_id: string }
+        Returns: Json
+      }
+      get_user_plan: {
+        Args: { _env: string; _user_id: string }
+        Returns: string
+      }
       has_active_subscription: {
         Args: { _env: string; _user_id: string }
         Returns: boolean
@@ -688,6 +717,7 @@ export type Database = {
         }
         Returns: boolean
       }
+      increment_document_usage: { Args: { _user_id: string }; Returns: number }
       increment_rate_limit: {
         Args: { _bucket: string; _user_id: string; _window_start: string }
         Returns: number
