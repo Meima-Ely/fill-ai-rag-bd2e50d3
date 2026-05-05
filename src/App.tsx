@@ -17,6 +17,7 @@ import Auth from "./pages/Auth";
 import Sign from "./pages/Sign";
 import Invite from "./pages/Invite";
 import NotFound from "./pages/NotFound";
+import ApiDocs from "./pages/ApiDocs";
 
 const queryClient = new QueryClient();
 
