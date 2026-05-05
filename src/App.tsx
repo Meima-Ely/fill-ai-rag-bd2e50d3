@@ -12,6 +12,7 @@ import Rag from "./pages/Rag";
 import Workspace from "./pages/Workspace";
 import Brand from "./pages/Brand";
 import Team from "./pages/Team";
+import Auth from "./pages/Auth";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -23,6 +24,7 @@ const App = () => (
       <Sonner />
       <BrowserRouter>
         <Routes>
+          <Route path="/auth" element={<Auth />} />
           <Route element={<AppLayout />}>
             <Route path="/" element={<Dashboard />} />
             <Route path="/upload" element={<Upload />} />

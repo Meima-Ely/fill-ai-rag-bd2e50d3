@@ -1,49 +1,828 @@
-import { UploadCloud, ScanSearch, PenLine } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { useDropzone } from "react-dropzone";
+import { motion, AnimatePresence } from "framer-motion";
+import {
+  UploadCloud,
+  FileText,
+  ScanSearch,
+  PenLine,
+  Send,
+  Download,
+  CloudUpload,
+  Loader2,
+  Sparkles,
+  AlertCircle,
+  CheckCircle2,
+} from "lucide-react";
+import { toast } from "sonner";
+
 import { PageHeader } from "@/components/PageHeader";
 import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Progress } from "@/components/ui/progress";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/hooks/useAuth";
 
-const steps = [
-  { n: 1, label: "Upload", icon: UploadCloud, desc: "Drop your PDF or document." },
-  { n: 2, label: "Detect & Fill", icon: ScanSearch, desc: "AI extracts and fills fields." },
-  { n: 3, label: "Sign & Send", icon: PenLine, desc: "Collect signatures and deliver." },
-];
+const MAX_BYTES = 20 * 1024 * 1024;
+const ACCEPTED = {
+  "application/pdf": [".pdf"],
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": [".docx"],
+};
+
+type Step = 1 | 2 | 3 | 4;
+
+interface DocumentRow {
+  id: string;
+  name: string;
+  file_path: string;
+  mime_type: string;
+  size_bytes: number;
+  pages: number | null;
+  status: string;
+  fields_total: number;
+  fields_filled: number;
+}
+
+interface FieldRow {
+  id: string;
+  field_name: string;
+  field_type: string;
+  page_number: number;
+  confidence: number | null;
+  value: string | null;
+  source: string | null;
+  required: boolean;
+}
+
+function fmtSize(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(2)} MB`;
+}
+
+function confidenceTone(c: number | null) {
+  if (c == null) return "bg-muted text-muted-foreground";
+  if (c >= 0.85) return "bg-success/15 text-success border border-success/30";
+  if (c >= 0.6) return "bg-warning/15 text-warning border border-warning/30";
+  return "bg-destructive/15 text-destructive border border-destructive/30";
+}
 
 export default function Upload() {
+  const { user } = useAuth();
+  const [step, setStep] = useState<Step>(1);
+  const [doc, setDoc] = useState<DocumentRow | null>(null);
+  const [fields, setFields] = useState<FieldRow[]>([]);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [progress, setProgress] = useState(0);
+  const [uploading, setUploading] = useState(false);
+  const [analyzeStage, setAnalyzeStage] = useState<string>("");
+  const [analyzing, setAnalyzing] = useState(false);
+  const [signOpen, setSignOpen] = useState(false);
+  const [emailOpen, setEmailOpen] = useState(false);
+  const [emailTo, setEmailTo] = useState("");
+  const [emailBody, setEmailBody] = useState("");
+
+  const onDrop = useCallback(
+    async (accepted: File[], rejected: any[]) => {
+      if (!user) {
+        toast.error("Please sign in first.");
+        return;
+      }
+      if (rejected.length > 0) {
+        const r = rejected[0];
+        if (r.errors?.[0]?.code === "file-too-large") {
+          toast.error("File too large. Max 20 MB.");
+        } else {
+          toast.error("Invalid file. Only PDF or DOCX accepted.");
+        }
+        return;
+      }
+      const file = accepted[0];
+      if (!file) return;
+
+      setUploading(true);
+      setProgress(5);
+
+      try {
+        const path = `${user.id}/${Date.now()}-${file.name}`;
+        // Simulated progress while uploading (Storage SDK doesn't expose progress events for browser)
+        const pTimer = setInterval(() => {
+          setProgress((p) => (p < 80 ? p + 5 : p));
+        }, 150);
+
+        const { error: upErr } = await supabase.storage
+          .from("documents")
+          .upload(path, file, { contentType: file.type, upsert: false });
+        clearInterval(pTimer);
+
+        if (upErr) throw upErr;
+        setProgress(90);
+
+        const { data: row, error: insErr } = await supabase
+          .from("documents")
+          .insert({
+            user_id: user.id,
+            name: file.name,
+            file_path: path,
+            mime_type: file.type,
+            size_bytes: file.size,
+            status: "uploaded",
+          })
+          .select()
+          .single();
+        if (insErr || !row) throw insErr ?? new Error("Insert failed");
+
+        setProgress(100);
+        setDoc(row as DocumentRow);
+
+        // Preview URL (signed)
+        if (file.type === "application/pdf") {
+          const { data: signed } = await supabase.storage
+            .from("documents")
+            .createSignedUrl(path, 3600);
+          setPreviewUrl(signed?.signedUrl ?? null);
+        }
+
+        toast.success("Uploaded — analyzing fields…");
+        setStep(2);
+        runAnalysis(row.id);
+      } catch (e: any) {
+        toast.error(e.message ?? "Upload failed");
+      } finally {
+        setUploading(false);
+      }
+    },
+    [user]
+  );
+
+  const { getRootProps, getInputProps, isDragActive } = useDropzone({
+    onDrop,
+    accept: ACCEPTED,
+    maxSize: MAX_BYTES,
+    multiple: false,
+    disabled: uploading || step !== 1,
+  });
+
+  async function runAnalysis(documentId: string) {
+    setAnalyzing(true);
+    setAnalyzeStage("Uploading…");
+    await new Promise((r) => setTimeout(r, 300));
+    setAnalyzeStage("Analyzing document…");
+    try {
+      const { data, error } = await supabase.functions.invoke("analyze-document", {
+        body: { document_id: documentId },
+      });
+      if (error) throw error;
+      setAnalyzeStage("Detecting fields…");
+
+      const { data: freshDoc } = await supabase
+        .from("documents")
+        .select("*")
+        .eq("id", documentId)
+        .single();
+      if (freshDoc) setDoc(freshDoc as DocumentRow);
+
+      const { data: fld } = await supabase
+        .from("document_fields")
+        .select("*")
+        .eq("document_id", documentId)
+        .order("page_number");
+      const list = (fld ?? []) as FieldRow[];
+      setFields(list);
+
+      // Mark high-confidence ones as auto-filled placeholders (MVP — real RAG later)
+      const updates = list
+        .filter((f) => f.confidence != null && f.confidence >= 0.85 && !f.value)
+        .map((f) => ({ id: f.id, value: "—", source: "rag" }));
+      if (updates.length > 0) {
+        for (const u of updates) {
+          await supabase
+            .from("document_fields")
+            .update({ value: u.value, source: u.source })
+            .eq("id", u.id);
+        }
+      }
+      toast.success(`Detected ${list.length} field(s).`);
+    } catch (e: any) {
+      const msg = e?.message ?? "Analysis failed";
+      if (msg.includes("Rate")) toast.error("Rate limit exceeded — try again in a moment.");
+      else if (msg.includes("credits")) toast.error("AI credits exhausted. Add funds in Settings.");
+      else toast.error(msg);
+    } finally {
+      setAnalyzing(false);
+      setAnalyzeStage("");
+    }
+  }
+
+  function reset() {
+    setStep(1);
+    setDoc(null);
+    setFields([]);
+    setPreviewUrl(null);
+    setProgress(0);
+  }
+
   return (
     <div>
       <PageHeader
         title="Upload & Fill"
         description="Upload any document — FillAI detects fields and completes them automatically."
+        actions={doc && <Button variant="outline" onClick={reset}>New document</Button>}
       />
 
-      <div className="mb-6 grid gap-3 sm:grid-cols-3">
-        {steps.map((s) => (
-          <Card key={s.n} className="shadow-glow">
-            <CardContent className="flex items-center gap-3 p-4">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                <s.icon className="h-5 w-5" />
-              </div>
-              <div>
-                <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                  Step {s.n}
-                </div>
-                <div className="text-sm font-semibold">{s.label}</div>
-                <div className="text-xs text-muted-foreground">{s.desc}</div>
-              </div>
-            </CardContent>
-          </Card>
-        ))}
+      <Stepper current={step} />
+
+      <div className="mt-6">
+        {step === 1 && (
+          <UploadStep
+            getRootProps={getRootProps}
+            getInputProps={getInputProps}
+            isDragActive={isDragActive}
+            uploading={uploading}
+            progress={progress}
+          />
+        )}
+
+        {step === 2 && doc && (
+          <AnalyzeStep
+            doc={doc}
+            analyzing={analyzing}
+            stage={analyzeStage}
+            fields={fields}
+            onContinue={() => setStep(3)}
+          />
+        )}
+
+        {step === 3 && doc && (
+          <FillStep
+            doc={doc}
+            fields={fields}
+            setFields={setFields}
+            previewUrl={previewUrl}
+            onContinue={() => setStep(4)}
+          />
+        )}
+
+        {step === 4 && doc && (
+          <ExportStep
+            doc={doc}
+            previewUrl={previewUrl}
+            onSign={() => setSignOpen(true)}
+            onEmail={() => setEmailOpen(true)}
+          />
+        )}
       </div>
 
+      <SignatureDialog open={signOpen} onOpenChange={setSignOpen} />
+      <EmailDialog
+        open={emailOpen}
+        onOpenChange={setEmailOpen}
+        to={emailTo}
+        setTo={setEmailTo}
+        body={emailBody}
+        setBody={setEmailBody}
+        documentName={doc?.name}
+      />
+    </div>
+  );
+}
+
+/* ---------- Stepper ---------- */
+
+function Stepper({ current }: { current: Step }) {
+  const steps = [
+    { n: 1, label: "Upload", icon: UploadCloud },
+    { n: 2, label: "Analyze", icon: ScanSearch },
+    { n: 3, label: "Fill", icon: Sparkles },
+    { n: 4, label: "Export", icon: Send },
+  ];
+  return (
+    <div className="flex items-center gap-2">
+      {steps.map((s, i) => {
+        const active = current === s.n;
+        const done = current > s.n;
+        return (
+          <div key={s.n} className="flex flex-1 items-center gap-2">
+            <div
+              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors ${
+                active
+                  ? "bg-primary text-primary-foreground shadow-glow"
+                  : done
+                  ? "bg-success text-success-foreground"
+                  : "bg-muted text-muted-foreground"
+              }`}
+            >
+              {done ? <CheckCircle2 className="h-4 w-4" /> : <s.icon className="h-4 w-4" />}
+            </div>
+            <div className="hidden sm:flex flex-col leading-tight">
+              <span className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                Step {s.n}
+              </span>
+              <span className={`text-sm ${active ? "font-semibold" : ""}`}>{s.label}</span>
+            </div>
+            {i < steps.length - 1 && <div className="h-px flex-1 bg-border" />}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/* ---------- Step 1: Upload ---------- */
+
+function UploadStep(props: {
+  getRootProps: any;
+  getInputProps: any;
+  isDragActive: boolean;
+  uploading: boolean;
+  progress: number;
+}) {
+  return (
+    <Card>
+      <CardContent className="p-6">
+        <div
+          {...props.getRootProps()}
+          className={`group flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed p-16 text-center transition-colors ${
+            props.isDragActive
+              ? "border-primary bg-primary/5"
+              : "border-border bg-muted/30 hover:border-primary/50"
+          }`}
+        >
+          <input {...props.getInputProps()} />
+          <UploadCloud className="h-12 w-12 text-primary transition-transform group-hover:-translate-y-1" />
+          <p className="mt-4 text-base font-medium">
+            {props.isDragActive ? "Drop the file here" : "Drag & drop your document here"}
+          </p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            or click to browse — PDF or DOCX, max 20 MB
+          </p>
+        </div>
+
+        <AnimatePresence>
+          {props.uploading && (
+            <motion.div
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              className="mt-6"
+            >
+              <div className="mb-2 flex items-center justify-between text-sm">
+                <span className="flex items-center gap-2 text-muted-foreground">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Uploading…
+                </span>
+                <span className="font-medium">{props.progress}%</span>
+              </div>
+              <Progress value={props.progress} />
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </CardContent>
+    </Card>
+  );
+}
+
+/* ---------- Step 2: Analyze ---------- */
+
+function AnalyzeStep({
+  doc,
+  analyzing,
+  stage,
+  fields,
+  onContinue,
+}: {
+  doc: DocumentRow;
+  analyzing: boolean;
+  stage: string;
+  fields: FieldRow[];
+  onContinue: () => void;
+}) {
+  return (
+    <div className="space-y-4">
       <Card>
-        <CardContent className="p-10">
-          <div className="rounded-xl border-2 border-dashed border-border bg-muted/30 p-16 text-center">
-            <UploadCloud className="mx-auto h-12 w-12 text-primary" />
-            <p className="mt-4 text-base font-medium">Drag & drop your document here</p>
-            <p className="mt-1 text-sm text-muted-foreground">PDF, DOCX up to 20 MB</p>
+        <CardContent className="flex items-center gap-4 p-4">
+          <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-primary/10 text-primary">
+            <FileText className="h-6 w-6" />
+          </div>
+          <div className="flex-1">
+            <div className="font-medium">{doc.name}</div>
+            <div className="text-xs text-muted-foreground">
+              {fmtSize(doc.size_bytes)} · {doc.pages ?? "—"} page(s)
+            </div>
+          </div>
+          <Badge variant="outline">{doc.mime_type.includes("pdf") ? "PDF" : "DOCX"}</Badge>
+        </CardContent>
+      </Card>
+
+      {analyzing ? (
+        <Card>
+          <CardContent className="space-y-3 p-6">
+            <div className="flex items-center gap-2 text-sm font-medium">
+              <Loader2 className="h-4 w-4 animate-spin text-primary" />
+              {stage || "Working…"}
+            </div>
+            <div className="space-y-2">
+              <div className="h-3 w-3/4 animate-pulse rounded bg-muted" />
+              <div className="h-3 w-1/2 animate-pulse rounded bg-muted" />
+              <div className="h-3 w-2/3 animate-pulse rounded bg-muted" />
+            </div>
+          </CardContent>
+        </Card>
+      ) : (
+        <Card>
+          <CardContent className="p-0">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Field</TableHead>
+                  <TableHead>Type</TableHead>
+                  <TableHead>Page</TableHead>
+                  <TableHead className="text-right">Confidence</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {fields.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={4} className="py-8 text-center text-sm text-muted-foreground">
+                      No fields detected.
+                    </TableCell>
+                  </TableRow>
+                )}
+                {fields.map((f) => (
+                  <TableRow key={f.id}>
+                    <TableCell className="font-medium">{f.field_name}</TableCell>
+                    <TableCell>
+                      <Badge variant="outline" className="capitalize">
+                        {f.field_type}
+                      </Badge>
+                    </TableCell>
+                    <TableCell>{f.page_number}</TableCell>
+                    <TableCell className="text-right">
+                      <span className={`inline-flex rounded-md px-2 py-0.5 text-xs ${confidenceTone(f.confidence)}`}>
+                        {f.confidence != null ? `${Math.round(f.confidence * 100)}%` : "—"}
+                      </span>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+            <div className="flex justify-end p-4">
+              <Button onClick={onContinue} disabled={fields.length === 0}>
+                Continue to fill →
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  );
+}
+
+/* ---------- Step 3: Fill ---------- */
+
+function FillStep({
+  doc,
+  fields,
+  setFields,
+  previewUrl,
+  onContinue,
+}: {
+  doc: DocumentRow;
+  fields: FieldRow[];
+  setFields: (f: FieldRow[]) => void;
+  previewUrl: string | null;
+  onContinue: () => void;
+}) {
+  const [savingId, setSavingId] = useState<string | null>(null);
+
+  async function updateField(id: string, value: string) {
+    setFields(fields.map((f) => (f.id === id ? { ...f, value, source: f.source ?? "user" } : f)));
+    await supabase.from("document_fields").update({ value }).eq("id", id);
+  }
+
+  async function suggest(field: FieldRow) {
+    setSavingId(field.id);
+    try {
+      const { data, error } = await supabase.functions.invoke("suggest-field-value", {
+        body: {
+          field_name: field.field_name,
+          field_type: field.field_type,
+          document_name: doc.name,
+        },
+      });
+      if (error) throw error;
+      const s = data?.suggestion;
+      if (s) {
+        await updateField(field.id, s);
+        toast.success("Suggested value applied.");
+      }
+    } catch (e: any) {
+      toast.error(e.message ?? "Suggestion failed");
+    } finally {
+      setSavingId(null);
+    }
+  }
+
+  return (
+    <div className="grid gap-4 lg:grid-cols-[1fr_1.2fr]">
+      <Card>
+        <CardContent className="space-y-3 p-4">
+          <div className="flex items-center justify-between">
+            <div className="text-sm font-medium">Fields ({fields.length})</div>
+            <Button size="sm" onClick={onContinue}>Continue →</Button>
+          </div>
+          <div className="space-y-3">
+            {fields.map((f) => {
+              const filled = !!f.value && f.value !== "—";
+              const isAuto = f.source === "rag" && filled;
+              return (
+                <div key={f.id} className="rounded-lg border border-border p-3">
+                  <div className="mb-2 flex items-start justify-between gap-2">
+                    <div>
+                      <div className="text-sm font-medium">{f.field_name}</div>
+                      <div className="text-xs text-muted-foreground">
+                        Page {f.page_number} · {f.field_type}
+                      </div>
+                    </div>
+                    {isAuto ? (
+                      <Badge className="bg-success/15 text-success border-success/30 hover:bg-success/15">
+                        Auto-filled
+                      </Badge>
+                    ) : (
+                      <Badge className="bg-warning/15 text-warning border-warning/30 hover:bg-warning/15">
+                        Needs input
+                      </Badge>
+                    )}
+                  </div>
+                  <FieldInput
+                    field={f}
+                    onChange={(v) => updateField(f.id, v)}
+                  />
+                  <div className="mt-2 flex items-center justify-between">
+                    {f.source === "rag" && (
+                      <span className="text-[11px] text-muted-foreground">Source: company RAG</span>
+                    )}
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="ml-auto text-primary"
+                      onClick={() => suggest(f)}
+                      disabled={savingId === f.id}
+                    >
+                      {savingId === f.id ? (
+                        <Loader2 className="mr-1 h-3 w-3 animate-spin" />
+                      ) : (
+                        <Sparkles className="mr-1 h-3 w-3" />
+                      )}
+                      AI Suggest
+                    </Button>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </CardContent>
       </Card>
+
+      <Card className="overflow-hidden">
+        <CardContent className="p-0">
+          <PdfPreview url={previewUrl} mime={doc.mime_type} />
+        </CardContent>
+      </Card>
     </div>
+  );
+}
+
+function FieldInput({
+  field,
+  onChange,
+}: {
+  field: FieldRow;
+  onChange: (v: string) => void;
+}) {
+  const value = field.value ?? "";
+  switch (field.field_type) {
+    case "date":
+      return <Input type="date" value={value} onChange={(e) => onChange(e.target.value)} />;
+    case "number":
+    case "currency":
+      return <Input type="number" value={value} onChange={(e) => onChange(e.target.value)} />;
+    case "select":
+      return (
+        <Select value={value} onValueChange={onChange}>
+          <SelectTrigger>
+            <SelectValue placeholder="Select…" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="option-1">Option 1</SelectItem>
+            <SelectItem value="option-2">Option 2</SelectItem>
+          </SelectContent>
+        </Select>
+      );
+    case "email":
+      return <Input type="email" value={value} onChange={(e) => onChange(e.target.value)} />;
+    case "phone":
+      return <Input type="tel" value={value} onChange={(e) => onChange(e.target.value)} />;
+    default:
+      return <Input value={value} onChange={(e) => onChange(e.target.value)} />;
+  }
+}
+
+function PdfPreview({ url, mime }: { url: string | null; mime: string }) {
+  if (!url || !mime.includes("pdf")) {
+    return (
+      <div className="flex h-full min-h-[400px] items-center justify-center bg-muted/30 p-8 text-center text-sm text-muted-foreground">
+        <div>
+          <FileText className="mx-auto mb-2 h-10 w-10" />
+          Preview not available for this file type.
+        </div>
+      </div>
+    );
+  }
+  return (
+    <object data={url} type="application/pdf" className="h-[600px] w-full">
+      <iframe src={url} title="PDF preview" className="h-[600px] w-full" />
+    </object>
+  );
+}
+
+/* ---------- Step 4: Export ---------- */
+
+function ExportStep({
+  doc,
+  previewUrl,
+  onSign,
+  onEmail,
+}: {
+  doc: DocumentRow;
+  previewUrl: string | null;
+  onSign: () => void;
+  onEmail: () => void;
+}) {
+  async function downloadOriginal() {
+    const { data, error } = await supabase.storage.from("documents").download(doc.file_path);
+    if (error || !data) {
+      toast.error("Download failed");
+      return;
+    }
+    const url = URL.createObjectURL(data);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = doc.name;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  return (
+    <div className="grid gap-4 lg:grid-cols-2">
+      <Card>
+        <CardContent className="p-6 space-y-3">
+          <h3 className="text-base font-semibold">Ready to export</h3>
+          <p className="text-sm text-muted-foreground">
+            Your document <span className="font-medium">{doc.name}</span> is ready. Choose how to deliver it.
+          </p>
+          <div className="grid gap-2 pt-2">
+            <Button onClick={downloadOriginal} className="justify-start">
+              <Download className="mr-2 h-4 w-4" />
+              Download Filled PDF
+            </Button>
+            <Button variant="outline" onClick={onSign} className="justify-start">
+              <PenLine className="mr-2 h-4 w-4" />
+              Add Signature
+            </Button>
+            <Button variant="outline" onClick={onEmail} className="justify-start">
+              <Send className="mr-2 h-4 w-4" />
+              Send by Email
+            </Button>
+            <Button
+              variant="outline"
+              className="justify-start"
+              onClick={() => toast.info("Connect Google Drive in Settings → Connectors first.")}
+            >
+              <CloudUpload className="mr-2 h-4 w-4" />
+              Save to Drive
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card className="overflow-hidden">
+        <CardContent className="p-0">
+          <PdfPreview url={previewUrl} mime={doc.mime_type} />
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+/* ---------- Modals ---------- */
+
+function SignatureDialog({
+  open,
+  onOpenChange,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Add signature</DialogTitle>
+        </DialogHeader>
+        <div className="rounded-lg border border-dashed border-border bg-muted/30 p-10 text-center text-sm text-muted-foreground">
+          <PenLine className="mx-auto mb-2 h-8 w-8" />
+          Signature pad coming soon — draw, type, or upload.
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+          <Button onClick={() => { toast.success("Signature saved (demo)"); onOpenChange(false); }}>
+            Save
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function EmailDialog({
+  open,
+  onOpenChange,
+  to,
+  setTo,
+  body,
+  setBody,
+  documentName,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  to: string;
+  setTo: (v: string) => void;
+  body: string;
+  setBody: (v: string) => void;
+  documentName?: string;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Send by email</DialogTitle>
+        </DialogHeader>
+        <div className="space-y-3">
+          <div className="space-y-2">
+            <Label htmlFor="to">Recipient</Label>
+            <Input id="to" type="email" placeholder="name@example.com" value={to} onChange={(e) => setTo(e.target.value)} />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="body">Message</Label>
+            <Textarea
+              id="body"
+              rows={6}
+              placeholder={`Hello,\n\nPlease find attached "${documentName ?? "document"}" for your review and signature.\n\nThank you.`}
+              value={body}
+              onChange={(e) => setBody(e.target.value)}
+            />
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+          <Button
+            onClick={() => {
+              toast.success("Email queued (demo). Connect Resend or Gmail in Settings.");
+              onOpenChange(false);
+            }}
+          >
+            <Send className="mr-2 h-4 w-4" />
+            Send
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
