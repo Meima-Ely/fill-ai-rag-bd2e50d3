@@ -51,7 +51,8 @@ import { useAuth } from "@/hooks/useAuth";
 import { EmailComposer } from "@/components/EmailComposer";
 import { PDFEditor, type EditorField, type FieldType as EditorFieldType } from "@/components/PDFEditor";
 import { SignaturePad } from "@/components/SignaturePad";
-import { Pencil } from "lucide-react";
+import { SignaturePlacer } from "@/components/SignaturePlacer";
+import { Pencil, ShieldCheck } from "lucide-react";
 
 const MAX_BYTES = 20 * 1024 * 1024;
 const ACCEPTED = {
