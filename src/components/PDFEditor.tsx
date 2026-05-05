@@ -334,10 +334,20 @@ export function PDFEditor({
             });
           }
         } else if (f.type === "signature") {
-          page.drawText(f.value ?? "Signature", {
-            x: x + 4, y: y + h * 0.3,
-            size: Math.min(h * 0.6, 18), font, color: rgb(0.3, 0, 0.6),
-          });
+          if (f.value?.startsWith("data:image/")) {
+            try {
+              const isJpg = f.value.startsWith("data:image/jpeg");
+              const b64 = f.value.split(",")[1];
+              const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+              const img = isJpg ? await doc.embedJpg(bin) : await doc.embedPng(bin);
+              page.drawImage(img, { x, y, width: w, height: h });
+            } catch (err) { console.error("Signature embed failed", err); }
+          } else if (f.value) {
+            page.drawText(f.value, {
+              x: x + 4, y: y + h * 0.3,
+              size: Math.min(h * 0.6, 18), font, color: rgb(0.3, 0, 0.6),
+            });
+          }
         } else if (f.value) {
           page.drawText(String(f.value), {
             x: x + 2, y: y + h * 0.3,
