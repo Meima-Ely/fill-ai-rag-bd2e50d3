@@ -113,6 +113,7 @@ export default function Upload() {
   const [emailOpen, setEmailOpen] = useState(false);
   const [pendingSignature, setPendingSignature] = useState<string | null>(null);
   const [signedUrl, setSignedUrl] = useState<string | null>(null);
+  const [signedPath, setSignedPath] = useState<string | null>(null);
 
   const onDrop = useCallback(
     async (accepted: File[], rejected: any[]) => {
@@ -343,8 +344,9 @@ export default function Upload() {
             pendingSignature={pendingSignature}
             onSign={() => setSignOpen(true)}
             onEmail={() => setEmailOpen(true)}
-            onSignatureConfirmed={(url) => {
+            onSignatureConfirmed={(url, path) => {
               setSignedUrl(url);
+              setSignedPath(path);
               setPendingSignature(null);
               toast.success("Document signé");
             }}
@@ -360,15 +362,28 @@ export default function Upload() {
         onAdopt={(dataUrl) => {
           setPendingSignature(dataUrl);
           setSignedUrl(null);
+          setSignedPath(null);
           toast.success("Signature adopted — placez-la sur le document");
         }}
       />
       <EmailComposer
         open={emailOpen}
-        onOpenChange={setEmailOpen}
+        onOpenChange={(o) => {
+          if (o) {
+            const attachPath = signedPath ?? doc?.file_path;
+            console.log("[Upload] Opening EmailComposer with attachment:", {
+              usingSigned: !!signedPath,
+              signedUrl,
+              signedPath,
+              fallbackPath: doc?.file_path,
+              finalPath: attachPath,
+            });
+          }
+          setEmailOpen(o);
+        }}
         documentId={doc?.id}
         documentName={doc?.name}
-        documentPath={doc?.file_path}
+        documentPath={signedPath ?? doc?.file_path}
         documentType={doc?.mime_type}
         fields={fields}
       />
@@ -922,7 +937,7 @@ function ExportStep({
   pendingSignature: string | null;
   onSign: () => void;
   onEmail: () => void;
-  onSignatureConfirmed: (url: string) => void;
+  onSignatureConfirmed: (url: string, path: string) => void;
   onCancelPlacement: () => void;
 }) {
   const [placerKey, setPlacerKey] = useState(0);
