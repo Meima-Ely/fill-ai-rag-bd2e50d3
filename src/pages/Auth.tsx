@@ -92,9 +92,6 @@ export default function Auth() {
               <div className="h-px flex-1 bg-border" />
             </div>
 
-              <TabsTrigger value="signin">Sign in</TabsTrigger>
-              <TabsTrigger value="signup">Sign up</TabsTrigger>
-            </TabsList>
 
             <TabsContent value="signin">
               <form onSubmit={handleSignIn} className="mt-4 space-y-3">
