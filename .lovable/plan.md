@@ -1,41 +1,46 @@
 ## Objectif
 
-Permettre à l'utilisateur depuis `/workspace` de :
-- voir l'état de son abonnement Pro (actif, renouvellement, annulation programmée)
-- ouvrir le portail de facturation Stripe pour gérer/annuler/renouveler
-- accéder directement à l'historique de factures
-- se réabonner si l'abonnement est inactif
+Créer une documentation GitHub complète et un cahier des charges pour FillAI, prête à être lue par contributeurs, partenaires, auditeurs et nouveaux développeurs.
 
-## Ce qui est déjà en place
+## Fichiers à créer
 
-- Edge function `create-portal-session` (déjà créée à l'étape précédente)
-- Hook `useSubscription` qui lit la table `subscriptions` avec realtime
-- Hook `useStripeCheckout` + composant embedded checkout
-- Produit Stripe `pro_monthly` à 29 €/mois
+### Racine du repo
+- `README.md` — overview projet, stack, getting started, structure, déploiement, liens vers la doc
+- `CONTRIBUTING.md` — workflow de contribution, conventions de code, checklist PR
+- `CHANGELOG.md` — historique des versions au format Keep a Changelog
+- `SECURITY.md` — politique de divulgation responsable + posture sécurité
+- `LICENSE` — licence propriétaire BraindCode
 
-## Changements
+### `docs/` (documentation technique + métier)
+- `docs/CAHIER_DES_CHARGES.md` — spécifications fonctionnelles & techniques (FR) : contexte, personas, user stories par epic, hors-périmètre, stack, données, sécurité, SLO, conformité RGPD/eIDAS, tarifs, planning, DoD, risques, glossaire
+- `docs/ARCHITECTURE.md` — schémas ASCII, flow data (fill, subscription, MCP), shells edge functions, observabilité
+- `docs/DATABASE.md` — schéma des 11 tables, helpers SECURITY DEFINER, ER diagram texte, pattern RLS
+- `docs/EDGE_FUNCTIONS.md` — référence I/O des ~25 fonctions Deno
+- `docs/API.md` — référence REST publique (auth, rate limits, endpoints, erreurs)
+- `docs/MCP.md` — setup Claude/Cursor, tools exposés, méthodes JSON-RPC, sécurité, exemple
+- `docs/PAYMENTS.md` — flux Stripe abonnement / portail / webhook, environnements, cartes de test, go-live
+- `docs/SECURITY.md` — auth, RLS, storage, edge functions, Stripe gateway, MCP tokens, signatures, rate limit
+- `docs/DEPLOYMENT.md` — Lovable hosting, self-hosting (Vercel/Netlify/CF), domaines, secrets, CI
 
-### 1. Nouveau composant `src/components/SubscriptionCard.tsx`
+### `.github/` (templates GitHub)
+- `.github/README.md` — note d'orientation
+- `.github/PULL_REQUEST_TEMPLATE.md` — checklist PR
+- `.github/ISSUE_TEMPLATE/bug_report.yml` — formulaire bug
+- `.github/ISSUE_TEMPLATE/feature_request.yml` — formulaire feature
+- `.github/ISSUE_TEMPLATE/config.yml` — désactive les issues vides, redirige sécurité/sales
+- `.github/workflows/ci.yml` — workflow GitHub Actions (lint + test + build avec Bun)
 
-Carte autonome qui :
-- charge l'abonnement via `useSubscription(user.id)`
-- affiche un badge de statut (Active / Trial / Canceled / Payment due…)
-- affiche le plan, la date de prochain renouvellement OU date de fin d'accès si annulé
-- montre un bandeau d'avertissement si `cancel_at_period_end = true`
-- expose 3 boutons :
-  - **Manage subscription / Renew subscription** → ouvre le portail Stripe (nouvel onglet)
-  - **Invoice history** → ouvre le portail Stripe (le portail expose factures + reçus)
-  - **Subscribe again** / **Upgrade to Pro** → ouvre le checkout intégré
-- appelle `create-portal-session` avec `returnUrl = /workspace` et `environment = getStripeEnvironment()`
+## Points clés du cahier des charges
 
-### 2. Intégration dans `src/pages/Workspace.tsx`
+- 4 personas (RH PME, freelance, notaire, agent IA)
+- 9 epics priorisées (P0/P1) couvrant onboarding, IA fill, RAG, signature, email, équipe, connecteurs, abonnement, API/MCP
+- Stack : React 18 / Vite / TS / Tailwind / shadcn / Lovable Cloud (Supabase) / Stripe managed / Lovable AI
+- Conformité : RGPD, eIDAS simple (avancé v2), PCI-DSS via Stripe iframe
+- SLO mesurables (TTFB, détection IA, RAG, dispo)
+- Tarification 0 / 29€ / sur devis
+- Risques + mitigations
+- Definition of Done
 
-- import `SubscriptionCard`
-- insertion entre la carte API key et la carte MCP
+## Aucun changement de code applicatif
 
-## Notes techniques
-
-- Le portail Stripe regroupe annulation, renouvellement, mise à jour de carte ET historique des factures. Le bouton "Invoice history" pointe sur la même URL (Stripe ouvre directement la section factures dans le portail).
-- Le portail s'ouvre dans un nouvel onglet (`window.open(url, "_blank")`) car non iframable.
-- Realtime déjà câblé : si Stripe webhook met à jour l'état, l'UI se rafraîchit automatiquement.
-- Aucune nouvelle migration ni edge function.
+100% documentation : aucun changement à `src/`, `supabase/functions/` ou `supabase/migrations/`.

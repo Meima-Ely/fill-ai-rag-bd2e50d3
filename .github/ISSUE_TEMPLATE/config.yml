@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability
+    url: mailto:security@braindcode.com
+    about: Please email us — do not open a public issue.
+  - name: Sales / Enterprise
+    url: mailto:hello@braindcode.com
+    about: For commercial licensing or partnership inquiries.
