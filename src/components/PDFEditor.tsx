@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/popover";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { SignaturePad } from "@/components/SignaturePad";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorker;
 
@@ -92,6 +93,7 @@ export function PDFEditor({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [pendingField, setPendingField] = useState<EditorField | null>(null);
   const [generating, setGenerating] = useState(false);
+  const [signingFieldId, setSigningFieldId] = useState<string | null>(null);
 
   const undoStack = useRef<Snapshot[]>([]);
   const redoStack = useRef<Snapshot[]>([]);
@@ -332,10 +334,20 @@ export function PDFEditor({
             });
           }
         } else if (f.type === "signature") {
-          page.drawText(f.value ?? "Signature", {
-            x: x + 4, y: y + h * 0.3,
-            size: Math.min(h * 0.6, 18), font, color: rgb(0.3, 0, 0.6),
-          });
+          if (f.value?.startsWith("data:image/")) {
+            try {
+              const isJpg = f.value.startsWith("data:image/jpeg");
+              const b64 = f.value.split(",")[1];
+              const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+              const img = isJpg ? await doc.embedJpg(bin) : await doc.embedPng(bin);
+              page.drawImage(img, { x, y, width: w, height: h });
+            } catch (err) { console.error("Signature embed failed", err); }
+          } else if (f.value) {
+            page.drawText(f.value, {
+              x: x + 4, y: y + h * 0.3,
+              size: Math.min(h * 0.6, 18), font, color: rgb(0.3, 0, 0.6),
+            });
+          }
         } else if (f.value) {
           page.drawText(String(f.value), {
             x: x + 2, y: y + h * 0.3,
@@ -657,6 +669,15 @@ export function PDFEditor({
                               onCheckedChange={(v) => commitField(f.id, { value: v ? "true" : "false" })}
                             />
                           </div>
+                        ) : f.type === "signature" ? (
+                          <div className="space-y-2">
+                            {f.value?.startsWith("data:image/") ? (
+                              <img src={f.value} alt="Signature" className="max-h-16 rounded border bg-background p-1" />
+                            ) : null}
+                            <Button size="sm" variant="outline" className="w-full" onClick={() => setSigningFieldId(f.id)}>
+                              {f.value ? "Change signature" : "Sign here"}
+                            </Button>
+                          </div>
                         ) : (
                           <Input
                             className="h-8 text-xs"
@@ -664,7 +685,7 @@ export function PDFEditor({
                             value={f.value ?? ""}
                             onChange={(e) => updateField(f.id, { value: e.target.value })}
                             onBlur={(e) => commitField(f.id, { value: e.target.value })}
-                            placeholder={f.type === "signature" ? "Signature text" : "Value"}
+                            placeholder="Value"
                           />
                         )}
 
@@ -704,6 +725,15 @@ export function PDFEditor({
           </CardContent>
         </Card>
       </div>
+
+      <SignaturePad
+        open={!!signingFieldId}
+        onOpenChange={(o) => { if (!o) setSigningFieldId(null); }}
+        onAdopt={(url) => {
+          if (signingFieldId) commitField(signingFieldId, { value: url });
+          setSigningFieldId(null);
+        }}
+      />
     </div>
   );
 }

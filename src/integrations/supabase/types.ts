@@ -201,6 +201,68 @@ export type Database = {
         }
         Relationships: []
       }
+      signature_requests: {
+        Row: {
+          created_at: string
+          document_id: string
+          expires_at: string
+          id: string
+          ip_address: string | null
+          last_sent_at: string
+          message: string | null
+          owner_id: string
+          signature_data: string | null
+          signed_at: string | null
+          signer_email: string
+          signer_name: string
+          status: Database["public"]["Enums"]["signature_status"]
+          token: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          document_id: string
+          expires_at?: string
+          id?: string
+          ip_address?: string | null
+          last_sent_at?: string
+          message?: string | null
+          owner_id: string
+          signature_data?: string | null
+          signed_at?: string | null
+          signer_email: string
+          signer_name: string
+          status?: Database["public"]["Enums"]["signature_status"]
+          token: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          document_id?: string
+          expires_at?: string
+          id?: string
+          ip_address?: string | null
+          last_sent_at?: string
+          message?: string | null
+          owner_id?: string
+          signature_data?: string | null
+          signed_at?: string | null
+          signer_email?: string
+          signer_name?: string
+          status?: Database["public"]["Enums"]["signature_status"]
+          token?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "signature_requests_document_id_fkey"
+            columns: ["document_id"]
+            isOneToOne: false
+            referencedRelation: "documents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       user_profiles: {
         Row: {
           address: string | null
@@ -264,6 +326,33 @@ export type Database = {
         }
         Relationships: []
       }
+      user_signatures: {
+        Row: {
+          created_at: string
+          data_url: string
+          id: string
+          is_default: boolean
+          kind: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          data_url: string
+          id?: string
+          is_default?: boolean
+          kind?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          data_url?: string
+          id?: string
+          is_default?: boolean
+          kind?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -294,6 +383,7 @@ export type Database = {
         | "select"
       rag_source_status: "indexing" | "ready" | "error"
       rag_source_type: "pdf" | "docx" | "xlsx" | "txt" | "json" | "csv"
+      signature_status: "pending" | "viewed" | "signed" | "declined" | "expired"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -445,6 +535,7 @@ export const Constants = {
       ],
       rag_source_status: ["indexing", "ready", "error"],
       rag_source_type: ["pdf", "docx", "xlsx", "txt", "json", "csv"],
+      signature_status: ["pending", "viewed", "signed", "declined", "expired"],
     },
   },
 } as const

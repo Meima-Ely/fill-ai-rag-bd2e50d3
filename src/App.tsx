@@ -13,6 +13,7 @@ import Workspace from "./pages/Workspace";
 import Brand from "./pages/Brand";
 import Team from "./pages/Team";
 import Auth from "./pages/Auth";
+import Sign from "./pages/Sign";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -25,6 +26,7 @@ const App = () => (
       <BrowserRouter>
         <Routes>
           <Route path="/auth" element={<Auth />} />
+          <Route path="/sign/:token" element={<Sign />} />
           <Route element={<AppLayout />}>
             <Route path="/" element={<Dashboard />} />
             <Route path="/upload" element={<Upload />} />
