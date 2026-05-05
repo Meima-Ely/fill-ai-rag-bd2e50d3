@@ -231,6 +231,9 @@ serve(async (req) => {
         page_number: f.page_number ?? 1,
         confidence: f.confidence ?? null,
         required: !!f.required,
+        bbox: f.bbox && typeof f.bbox === "object"
+          ? { x: Number(f.bbox.x), y: Number(f.bbox.y), w: Number(f.bbox.w), h: Number(f.bbox.h) }
+          : null,
       }));
       await supabase.from("document_fields").insert(rows);
     }
