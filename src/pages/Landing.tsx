@@ -271,6 +271,26 @@ export default function Landing() {
         </div>
       </section>
 
+      {/* MCP-ready */}
+      <section className="border-y border-border/50 bg-muted/30 py-20">
+        <div className="mx-auto max-w-4xl px-6 text-center">
+          <div className="inline-flex items-center gap-2 rounded-full border bg-background px-3 py-1 text-xs font-medium">
+            <span className="h-1.5 w-1.5 rounded-full bg-primary animate-pulse" /> MCP-ready
+          </div>
+          <h2 className="mt-4 text-3xl font-bold md:text-4xl">Connect FillAI to your AI agents</h2>
+          <p className="mt-4 text-muted-foreground">
+            FillAI ships a Model Context Protocol server. Plug it into Claude Desktop, Cursor, or any MCP-compatible agent
+            and let your AI fill, sign, and send documents on your behalf.
+          </p>
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-6 text-sm text-muted-foreground">
+            <span>Claude Desktop</span><span>·</span><span>Cursor</span><span>·</span><span>ChatGPT Agents</span>
+          </div>
+          <Link to="/docs/mcp" className="mt-8 inline-block">
+            <Button variant="outline">Read the MCP docs →</Button>
+          </Link>
+        </div>
+      </section>
+
       {/* Pricing */}
       <section id="pricing" className="mx-auto max-w-7xl px-6 py-24">
         <div className="mx-auto max-w-2xl text-center">
