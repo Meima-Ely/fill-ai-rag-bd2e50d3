@@ -302,14 +302,14 @@ export default function Upload() {
       </div>
 
       <SignatureDialog open={signOpen} onOpenChange={setSignOpen} />
-      <EmailDialog
+      <EmailComposer
         open={emailOpen}
         onOpenChange={setEmailOpen}
-        to={emailTo}
-        setTo={setEmailTo}
-        body={emailBody}
-        setBody={setEmailBody}
+        documentId={doc?.id}
         documentName={doc?.name}
+        documentPath={doc?.file_path}
+        documentType={doc?.mime_type}
+        fields={fields}
       />
     </div>
   );
