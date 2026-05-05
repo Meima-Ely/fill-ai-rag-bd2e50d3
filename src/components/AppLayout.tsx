@@ -1,0 +1,62 @@
+import { Outlet, useLocation } from "react-router-dom";
+import { Moon, Sun } from "lucide-react";
+
+import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
+import { Button } from "@/components/ui/button";
+import { AppSidebar } from "@/components/AppSidebar";
+import { useTheme } from "@/hooks/useTheme";
+
+const ROUTE_LABELS: Record<string, string> = {
+  "": "Dashboard",
+  upload: "Upload & Fill",
+  documents: "Documents",
+  rag: "Knowledge Base",
+  workspace: "Workspace",
+  brand: "Brand",
+  team: "Team",
+};
+
+function Breadcrumb() {
+  const { pathname } = useLocation();
+  const segs = pathname.split("/").filter(Boolean);
+  const trail = segs.length === 0 ? ["Dashboard"] : ["FillAI", ...segs.map((s) => ROUTE_LABELS[s] ?? s)];
+
+  return (
+    <nav className="text-sm text-muted-foreground">
+      {trail.map((s, i) => (
+        <span key={i}>
+          {i > 0 && <span className="mx-2 text-muted-foreground/50">/</span>}
+          <span className={i === trail.length - 1 ? "text-foreground font-medium" : ""}>{s}</span>
+        </span>
+      ))}
+    </nav>
+  );
+}
+
+export default function AppLayout() {
+  const { theme, toggle } = useTheme();
+
+  return (
+    <SidebarProvider>
+      <div className="flex min-h-screen w-full">
+        <AppSidebar />
+
+        <div className="flex flex-1 flex-col">
+          <header className="sticky top-0 z-30 flex h-14 items-center gap-4 border-b border-border bg-background/80 px-4 backdrop-blur">
+            <SidebarTrigger />
+            <Breadcrumb />
+            <div className="ml-auto flex items-center gap-2">
+              <Button variant="ghost" size="icon" onClick={toggle} aria-label="Toggle theme">
+                {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+              </Button>
+            </div>
+          </header>
+
+          <main className="flex-1 p-6">
+            <Outlet />
+          </main>
+        </div>
+      </div>
+    </SidebarProvider>
+  );
+}
