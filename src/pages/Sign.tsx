@@ -30,26 +30,14 @@ export default function Sign() {
     if (!token) return;
     (async () => {
       try {
-        const { data: res, error } = await supabase.functions.invoke("get-signature-request", {
-          method: "GET" as never,
-          body: undefined,
-          // pass token via query
-          // @ts-expect-error - supabase-js allows headers; we encode token in URL via fetch fallback below
+        const url = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/get-signature-request?token=${token}`;
+        const r = await fetch(url, {
+          headers: { apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY },
         });
-        // Fallback: invoke doesn't support query params well — call directly
-        if (error || !res) {
-          const url = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/get-signature-request?token=${token}`;
-          const r = await fetch(url, {
-            headers: { apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY },
-          });
-          const j = await r.json();
-          if (!r.ok) throw new Error(j.error || "Failed to load");
-          setData(j);
-          if (j.request.signature_data) setSignatureUrl(j.request.signature_data);
-        } else {
-          setData(res);
-          if (res.request.signature_data) setSignatureUrl(res.request.signature_data);
-        }
+        const j = await r.json();
+        if (!r.ok) throw new Error(j.error || "Failed to load");
+        setData(j);
+        if (j.request.signature_data) setSignatureUrl(j.request.signature_data);
       } catch (e) {
         setError(e instanceof Error ? e.message : String(e));
       } finally {
