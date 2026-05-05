@@ -577,7 +577,13 @@ function FillStep({
         <CardContent className="space-y-3 p-4">
           <div className="flex items-center justify-between">
             <div className="text-sm font-medium">Fields ({fields.length})</div>
-            <Button size="sm" onClick={onContinue}>Continue →</Button>
+            <div className="flex gap-2">
+              <Button size="sm" variant="outline" onClick={() => setEditorOpen(true)}>
+                <Pencil className="mr-1 h-3.5 w-3.5" />
+                Edit Manually
+              </Button>
+              <Button size="sm" onClick={onContinue}>Continue →</Button>
+            </div>
           </div>
           <div className="space-y-3">
             {fields.map((f) => {
