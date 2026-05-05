@@ -50,6 +50,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { EmailComposer } from "@/components/EmailComposer";
 import { PDFEditor, type EditorField, type FieldType as EditorFieldType } from "@/components/PDFEditor";
+import { SignaturePad } from "@/components/SignaturePad";
 import { Pencil } from "lucide-react";
 
 const MAX_BYTES = 20 * 1024 * 1024;
@@ -300,7 +301,14 @@ export default function Upload() {
         )}
       </div>
 
-      <SignatureDialog open={signOpen} onOpenChange={setSignOpen} />
+      <SignaturePad
+        open={signOpen}
+        onOpenChange={setSignOpen}
+        saveToProfile
+        onAdopt={() => {
+          toast.success("Signature saved");
+        }}
+      />
       <EmailComposer
         open={emailOpen}
         onOpenChange={setEmailOpen}
@@ -667,6 +675,43 @@ function FillStep({
   );
 }
 
+function SignatureFieldInput({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <>
+      <div className="space-y-2">
+        <div className="rounded-lg border bg-muted/30 p-3">
+          {value?.startsWith("data:image/") ? (
+            <img src={value} alt="Signature preview" className="mx-auto max-h-20" />
+          ) : (
+            <p className="py-4 text-center text-xs text-muted-foreground">
+              No signature added yet
+            </p>
+          )}
+        </div>
+        <Button type="button" variant="outline" className="w-full" onClick={() => setOpen(true)}>
+          <PenLine className="mr-2 h-4 w-4" />
+          {value ? "Change signature" : "Add signature"}
+        </Button>
+      </div>
+
+      <SignaturePad
+        open={open}
+        onOpenChange={setOpen}
+        saveToProfile
+        onAdopt={onChange}
+      />
+    </>
+  );
+}
+
 function FieldInput({
   field,
   onChange,
@@ -676,6 +721,8 @@ function FieldInput({
 }) {
   const value = field.value ?? "";
   switch (field.field_type) {
+    case "signature":
+      return <SignatureFieldInput value={value} onChange={onChange} />;
     case "date":
       return <Input type="date" value={value} onChange={(e) => onChange(e.target.value)} />;
     case "number":
@@ -806,34 +853,6 @@ function ExportStep({
 }
 
 /* ---------- Modals ---------- */
-
-function SignatureDialog({
-  open,
-  onOpenChange,
-}: {
-  open: boolean;
-  onOpenChange: (o: boolean) => void;
-}) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Add signature</DialogTitle>
-        </DialogHeader>
-        <div className="rounded-lg border border-dashed border-border bg-muted/30 p-10 text-center text-sm text-muted-foreground">
-          <PenLine className="mx-auto mb-2 h-8 w-8" />
-          Signature pad coming soon — draw, type, or upload.
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button onClick={() => { toast.success("Signature saved (demo)"); onOpenChange(false); }}>
-            Save
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
 
 function EmailDialog({
   open,
