@@ -32,7 +32,7 @@ interface SignaturePlacerProps {
   pdfUrl: string;
   signatureDataUrl: string;
   documentId: string;
-  onConfirmed: (filledUrl: string) => void;
+  onConfirmed: (filledUrl: string, filledPath: string) => void;
   onReposition?: () => void;
   onCancel?: () => void;
 }
@@ -198,7 +198,7 @@ export function SignaturePlacer({
         .from("documents")
         .createSignedUrl(path, 3600);
       if (!signed?.signedUrl) throw new Error("Could not create signed URL");
-      onConfirmed(signed.signedUrl);
+      onConfirmed(signed.signedUrl, path);
       toast.success("Signature integrated");
     } catch (e: any) {
       toast.error(e.message ?? "Failed to embed signature");
