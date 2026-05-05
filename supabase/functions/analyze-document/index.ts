@@ -37,6 +37,19 @@ serve(async (req) => {
     }
     const userId = userData.user.id;
 
+    // Rate limit: 100 req/min general + 10 fills/hour
+    const { rateLimit, rateLimitResponse, logAudit } = await import("../_shared/security.ts");
+    const apiRl = await rateLimit({ userId, bucket: "api", limit: 100, windowSeconds: 60 });
+    if (!apiRl.allowed) {
+      await logAudit(req, { user_id: userId, action: "rate_limited", resource_type: "api", success: false });
+      return rateLimitResponse(apiRl.limit);
+    }
+    const fillRl = await rateLimit({ userId, bucket: "fill", limit: 10, windowSeconds: 3600 });
+    if (!fillRl.allowed) {
+      await logAudit(req, { user_id: userId, action: "rate_limited", resource_type: "fill", success: false });
+      return rateLimitResponse(fillRl.limit);
+    }
+
     const { document_id } = await req.json();
     if (!document_id || typeof document_id !== "string") {
       return new Response(JSON.stringify({ error: "document_id required" }), {
