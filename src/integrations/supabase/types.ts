@@ -14,7 +14,110 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      document_fields: {
+        Row: {
+          bbox: Json | null
+          confidence: number | null
+          created_at: string
+          document_id: string
+          field_name: string
+          field_type: Database["public"]["Enums"]["field_type"]
+          id: string
+          page_number: number
+          required: boolean
+          source: string | null
+          updated_at: string
+          user_id: string
+          value: string | null
+        }
+        Insert: {
+          bbox?: Json | null
+          confidence?: number | null
+          created_at?: string
+          document_id: string
+          field_name: string
+          field_type?: Database["public"]["Enums"]["field_type"]
+          id?: string
+          page_number?: number
+          required?: boolean
+          source?: string | null
+          updated_at?: string
+          user_id: string
+          value?: string | null
+        }
+        Update: {
+          bbox?: Json | null
+          confidence?: number | null
+          created_at?: string
+          document_id?: string
+          field_name?: string
+          field_type?: Database["public"]["Enums"]["field_type"]
+          id?: string
+          page_number?: number
+          required?: boolean
+          source?: string | null
+          updated_at?: string
+          user_id?: string
+          value?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "document_fields_document_id_fkey"
+            columns: ["document_id"]
+            isOneToOne: false
+            referencedRelation: "documents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      documents: {
+        Row: {
+          created_at: string
+          error_message: string | null
+          fields_filled: number
+          fields_total: number
+          file_path: string
+          id: string
+          mime_type: string
+          name: string
+          pages: number | null
+          size_bytes: number
+          status: Database["public"]["Enums"]["document_status"]
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          error_message?: string | null
+          fields_filled?: number
+          fields_total?: number
+          file_path: string
+          id?: string
+          mime_type: string
+          name: string
+          pages?: number | null
+          size_bytes: number
+          status?: Database["public"]["Enums"]["document_status"]
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          error_message?: string | null
+          fields_filled?: number
+          fields_total?: number
+          file_path?: string
+          id?: string
+          mime_type?: string
+          name?: string
+          pages?: number | null
+          size_bytes?: number
+          status?: Database["public"]["Enums"]["document_status"]
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -23,7 +126,26 @@ export type Database = {
       [_ in never]: never
     }
     Enums: {
-      [_ in never]: never
+      document_status:
+        | "uploaded"
+        | "analyzing"
+        | "ready"
+        | "filling"
+        | "awaiting_signature"
+        | "signed"
+        | "sent"
+        | "archived"
+        | "error"
+      field_type:
+        | "text"
+        | "email"
+        | "phone"
+        | "date"
+        | "number"
+        | "currency"
+        | "checkbox"
+        | "signature"
+        | "select"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -150,6 +272,29 @@ export type CompositeTypes<
 
 export const Constants = {
   public: {
-    Enums: {},
+    Enums: {
+      document_status: [
+        "uploaded",
+        "analyzing",
+        "ready",
+        "filling",
+        "awaiting_signature",
+        "signed",
+        "sent",
+        "archived",
+        "error",
+      ],
+      field_type: [
+        "text",
+        "email",
+        "phone",
+        "date",
+        "number",
+        "currency",
+        "checkbox",
+        "signature",
+        "select",
+      ],
+    },
   },
 } as const
