@@ -410,6 +410,12 @@ export default function Landing() {
           </div>
         </div>
       )}
+
+      <Dialog open={isOpen} onOpenChange={(o) => !o && closeCheckout()}>
+        <DialogContent className="max-w-3xl p-0 max-h-[90vh] overflow-y-auto">
+          {checkoutElement}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
