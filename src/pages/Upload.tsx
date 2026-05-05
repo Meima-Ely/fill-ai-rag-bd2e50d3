@@ -105,6 +105,7 @@ export default function Upload() {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [progress, setProgress] = useState(0);
   const [uploading, setUploading] = useState(false);
+  const [filling, setFilling] = useState(false);
   const [analyzeStage, setAnalyzeStage] = useState<string>("");
   const [analyzing, setAnalyzing] = useState(false);
   const [signOpen, setSignOpen] = useState(false);
@@ -250,6 +251,45 @@ export default function Upload() {
     setProgress(0);
   }
 
+  async function generateFilledPreview() {
+    if (!doc) return;
+
+    setFilling(true);
+    try {
+      const fieldValues = Object.fromEntries(
+        fields
+          .filter((field) => field.value != null && field.value !== "")
+          .map((field) => [field.field_name, field.value as string]),
+      );
+
+      const { data, error } = await supabase.functions.invoke("fill-document", {
+        body: {
+          document_id: doc.id,
+          field_values: fieldValues,
+        },
+      });
+
+      if (error) throw error;
+      if (!data?.filled_url) throw new Error("Filled PDF preview unavailable");
+
+      setPreviewUrl(data.filled_url);
+      setDoc((current) =>
+        current
+          ? {
+              ...current,
+              status: "filled",
+              fields_filled: data.fields_filled ?? current.fields_filled,
+            }
+          : current,
+      );
+      setStep(4);
+    } catch (e: any) {
+      toast.error(e.message ?? "Failed to generate filled PDF");
+    } finally {
+      setFilling(false);
+    }
+  }
+
   return (
     <div>
       <PageHeader
@@ -287,7 +327,8 @@ export default function Upload() {
             fields={fields}
             setFields={setFields}
             previewUrl={previewUrl}
-            onContinue={() => setStep(4)}
+            filling={filling}
+            onContinue={generateFilledPreview}
           />
         )}
 
@@ -520,13 +561,15 @@ function FillStep({
   fields,
   setFields,
   previewUrl,
+  filling,
   onContinue,
 }: {
   doc: DocumentRow;
   fields: FieldRow[];
   setFields: (f: FieldRow[]) => void;
   previewUrl: string | null;
-  onContinue: () => void;
+  filling: boolean;
+  onContinue: () => Promise<void>;
 }) {
   const [savingId, setSavingId] = useState<string | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
@@ -590,7 +633,10 @@ function FillStep({
                 <Pencil className="mr-1 h-3.5 w-3.5" />
                 Edit Manually
               </Button>
-              <Button size="sm" onClick={onContinue}>Continue →</Button>
+              <Button size="sm" onClick={() => void onContinue()} disabled={filling}>
+                {filling ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : null}
+                {filling ? "Generating PDF…" : "Continue →"}
+              </Button>
             </div>
           </div>
           <div className="space-y-3">
@@ -768,17 +814,19 @@ function PdfPreview({ url, mime }: { url: string | null; mime: string }) {
       <iframe
         src={src}
         title="PDF preview"
-        className="h-[600px] w-full bg-muted"
+        className="h-[60vh] w-full bg-muted md:h-[700px]"
         sandbox="allow-same-origin allow-scripts allow-popups allow-forms"
       />
-      <a
-        href={url}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="absolute right-2 top-2 rounded-md bg-background/90 px-2 py-1 text-xs shadow hover:bg-background"
+      <Button
+        asChild
+        variant="secondary"
+        size="sm"
+        className="absolute right-3 top-3 z-10 shadow-sm"
       >
-        Open in new tab ↗
-      </a>
+        <a href={url} target="_blank" rel="noopener noreferrer">
+          Open in new tab ↗
+        </a>
+      </Button>
     </div>
   );
 }
