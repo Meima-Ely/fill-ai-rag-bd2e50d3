@@ -12,6 +12,7 @@ import Rag from "./pages/Rag";
 import Workspace from "./pages/Workspace";
 import Brand from "./pages/Brand";
 import Team from "./pages/Team";
+import Connectors from "./pages/Connectors";
 import Auth from "./pages/Auth";
 import Sign from "./pages/Sign";
 import Invite from "./pages/Invite";
@@ -37,6 +38,7 @@ const App = () => (
             <Route path="/workspace" element={<Workspace />} />
             <Route path="/brand" element={<Brand />} />
             <Route path="/team" element={<Team />} />
+            <Route path="/settings/connectors" element={<Connectors />} />
           </Route>
           <Route path="*" element={<NotFound />} />
         </Routes>

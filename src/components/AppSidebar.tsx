@@ -7,6 +7,7 @@ import {
   Building2,
   Palette,
   Users,
+  Plug,
   Sparkles,
 } from "lucide-react";
 import { NavLink, useLocation } from "react-router-dom";
@@ -38,6 +39,7 @@ const settingsItems = [
   { title: "Workspace", url: "/workspace", icon: Building2 },
   { title: "Brand", url: "/brand", icon: Palette },
   { title: "Team", url: "/team", icon: Users },
+  { title: "Connectors", url: "/settings/connectors", icon: Plug },
 ];
 
 export function AppSidebar() {
