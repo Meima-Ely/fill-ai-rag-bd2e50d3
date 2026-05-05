@@ -644,6 +644,26 @@ function FillStep({
         </CardContent>
       </Card>
     </div>
+
+    <Dialog open={editorOpen} onOpenChange={setEditorOpen}>
+      <DialogContent className="max-w-[95vw] sm:max-w-[95vw] p-4">
+        <DialogHeader>
+          <DialogTitle>Manual field editor — {doc.name}</DialogTitle>
+        </DialogHeader>
+        {previewUrl ? (
+          <PDFEditor
+            fileUrl={previewUrl}
+            initialFields={editorFields}
+            onApply={() => { setEditorOpen(false); toast.success("Manual edits saved"); }}
+          />
+        ) : (
+          <div className="py-12 text-center text-sm text-muted-foreground">
+            PDF preview not available.
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+    </>
   );
 }
 
