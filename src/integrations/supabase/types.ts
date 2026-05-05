@@ -400,6 +400,56 @@ export type Database = {
         }
         Relationships: []
       }
+      workspace_connectors: {
+        Row: {
+          config: Json
+          created_at: string
+          created_by: string
+          error_count: number
+          id: string
+          last_error: string | null
+          last_sync_at: string | null
+          provider: Database["public"]["Enums"]["connector_provider"]
+          status: string
+          updated_at: string
+          workspace_id: string
+        }
+        Insert: {
+          config?: Json
+          created_at?: string
+          created_by: string
+          error_count?: number
+          id?: string
+          last_error?: string | null
+          last_sync_at?: string | null
+          provider: Database["public"]["Enums"]["connector_provider"]
+          status?: string
+          updated_at?: string
+          workspace_id: string
+        }
+        Update: {
+          config?: Json
+          created_at?: string
+          created_by?: string
+          error_count?: number
+          id?: string
+          last_error?: string | null
+          last_sync_at?: string | null
+          provider?: Database["public"]["Enums"]["connector_provider"]
+          status?: string
+          updated_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workspace_connectors_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       workspace_members: {
         Row: {
           id: string
@@ -493,6 +543,13 @@ export type Database = {
       }
     }
     Enums: {
+      connector_provider:
+        | "gmail"
+        | "google_drive"
+        | "google_docs"
+        | "notion"
+        | "slack"
+        | "airtable"
       document_status:
         | "uploaded"
         | "analyzing"
@@ -645,6 +702,14 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
+      connector_provider: [
+        "gmail",
+        "google_drive",
+        "google_docs",
+        "notion",
+        "slack",
+        "airtable",
+      ],
       document_status: [
         "uploaded",
         "analyzing",
