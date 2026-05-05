@@ -15,6 +15,7 @@ import {
   AlertDialogTitle, AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { supabase } from "@/integrations/supabase/client";
+import { SubscriptionCard } from "@/components/SubscriptionCard";
 
 type WS = { id: string; name: string | null; plan: string; api_key: string; logo_url: string | null };
 
@@ -170,6 +171,8 @@ export default function Workspace() {
           <p className="text-xs text-muted-foreground">Use this key for programmatic access via the API.</p>
         </CardContent>
       </Card>
+
+      <SubscriptionCard />
 
       <Card>
         <CardContent className="space-y-4 p-6">
