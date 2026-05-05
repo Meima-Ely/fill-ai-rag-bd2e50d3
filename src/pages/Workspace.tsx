@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Copy, RefreshCw, Trash2, Save, Loader2 } from "lucide-react";
+import { Link } from "react-router-dom";
+import { Copy, RefreshCw, Trash2, Save, Loader2, Plus, KeyRound } from "lucide-react";
 import { toast } from "sonner";
 
 import { PageHeader } from "@/components/PageHeader";
