@@ -51,7 +51,8 @@ import { useAuth } from "@/hooks/useAuth";
 import { EmailComposer } from "@/components/EmailComposer";
 import { PDFEditor, type EditorField, type FieldType as EditorFieldType } from "@/components/PDFEditor";
 import { SignaturePad } from "@/components/SignaturePad";
-import { Pencil } from "lucide-react";
+import { SignaturePlacer } from "@/components/SignaturePlacer";
+import { Pencil, ShieldCheck } from "lucide-react";
 
 const MAX_BYTES = 20 * 1024 * 1024;
 const ACCEPTED = {
@@ -110,6 +111,8 @@ export default function Upload() {
   const [analyzing, setAnalyzing] = useState(false);
   const [signOpen, setSignOpen] = useState(false);
   const [emailOpen, setEmailOpen] = useState(false);
+  const [pendingSignature, setPendingSignature] = useState<string | null>(null);
+  const [signedUrl, setSignedUrl] = useState<string | null>(null);
 
   const onDrop = useCallback(
     async (accepted: File[], rejected: any[]) => {
@@ -335,9 +338,17 @@ export default function Upload() {
         {step === 4 && doc && (
           <ExportStep
             doc={doc}
-            previewUrl={previewUrl}
+            previewUrl={signedUrl ?? previewUrl}
+            signed={!!signedUrl}
+            pendingSignature={pendingSignature}
             onSign={() => setSignOpen(true)}
             onEmail={() => setEmailOpen(true)}
+            onSignatureConfirmed={(url) => {
+              setSignedUrl(url);
+              setPendingSignature(null);
+              toast.success("Document signé");
+            }}
+            onCancelPlacement={() => setPendingSignature(null)}
           />
         )}
       </div>
@@ -346,8 +357,10 @@ export default function Upload() {
         open={signOpen}
         onOpenChange={setSignOpen}
         saveToProfile
-        onAdopt={() => {
-          toast.success("Signature saved");
+        onAdopt={(dataUrl) => {
+          setPendingSignature(dataUrl);
+          setSignedUrl(null);
+          toast.success("Signature adopted — placez-la sur le document");
         }}
       />
       <EmailComposer
@@ -896,27 +909,44 @@ function PdfPreview({ url, mime }: { url: string | null; mime: string }) {
 function ExportStep({
   doc,
   previewUrl,
+  signed,
+  pendingSignature,
   onSign,
   onEmail,
+  onSignatureConfirmed,
+  onCancelPlacement,
 }: {
   doc: DocumentRow;
   previewUrl: string | null;
+  signed: boolean;
+  pendingSignature: string | null;
   onSign: () => void;
   onEmail: () => void;
+  onSignatureConfirmed: (url: string) => void;
+  onCancelPlacement: () => void;
 }) {
-  async function downloadOriginal() {
-    const { data, error } = await supabase.storage.from("documents").download(doc.file_path);
-    if (error || !data) {
-      toast.error("Download failed");
+  const [placerKey, setPlacerKey] = useState(0);
+  async function downloadFinal() {
+    const url = previewUrl;
+    if (!url) {
+      toast.error("Aucun document disponible");
       return;
     }
-    const url = URL.createObjectURL(data);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = doc.name;
-    a.click();
-    URL.revokeObjectURL(url);
+    try {
+      const res = await fetch(url);
+      const blob = await res.blob();
+      const obj = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = obj;
+      a.download = signed ? `signed-${doc.name}` : doc.name;
+      a.click();
+      URL.revokeObjectURL(obj);
+    } catch {
+      toast.error("Download failed");
+    }
   }
+
+  const showPlacer = !!pendingSignature && !!previewUrl && doc.mime_type.includes("pdf");
 
   return (
     <div className="grid gap-4 lg:grid-cols-2">
@@ -927,15 +957,15 @@ function ExportStep({
             Your document <span className="font-medium">{doc.name}</span> is ready. Choose how to deliver it.
           </p>
           <div className="grid gap-2 pt-2">
-            <Button onClick={downloadOriginal} className="justify-start">
+            <Button onClick={downloadFinal} className="justify-start" disabled={!previewUrl}>
               <Download className="mr-2 h-4 w-4" />
-              Download Filled PDF
+              Download {signed ? "Signed PDF" : "Filled PDF"}
             </Button>
             <Button variant="outline" onClick={onSign} className="justify-start">
               <PenLine className="mr-2 h-4 w-4" />
-              Add Signature
+              {signed ? "Re-sign" : "Add Signature"}
             </Button>
-            <Button variant="outline" onClick={onEmail} className="justify-start">
+            <Button variant="outline" onClick={onEmail} className="justify-start" disabled={!previewUrl}>
               <Send className="mr-2 h-4 w-4" />
               Send by Email
             </Button>
@@ -953,7 +983,29 @@ function ExportStep({
 
       <Card className="overflow-hidden">
         <CardContent className="p-0">
-          <PdfPreview url={previewUrl} mime={doc.mime_type} />
+          {showPlacer ? (
+            <div className="p-3">
+              <SignaturePlacer
+                key={placerKey}
+                pdfUrl={previewUrl!}
+                signatureDataUrl={pendingSignature!}
+                documentId={doc.id}
+                onConfirmed={onSignatureConfirmed}
+                onCancel={onCancelPlacement}
+                onReposition={() => setPlacerKey((k) => k + 1)}
+              />
+            </div>
+          ) : (
+            <div className="relative">
+              <PdfPreview url={previewUrl} mime={doc.mime_type} />
+              {signed && (
+                <Badge className="absolute left-3 top-3 z-10 bg-success text-success-foreground border-success/30 hover:bg-success">
+                  <ShieldCheck className="mr-1 h-3 w-3" />
+                  Signé ✓
+                </Badge>
+              )}
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>
