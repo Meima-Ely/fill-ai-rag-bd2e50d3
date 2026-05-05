@@ -60,6 +60,7 @@ serve(async (req) => {
     if (!document_id || typeof field_values !== "object" || field_values === null) {
       return json({ error: "document_id and field_values are required" }, 400);
     }
+    documentIdForFallback = document_id;
 
     const { data: doc, error: docErr } = await supabase
       .from("documents")
