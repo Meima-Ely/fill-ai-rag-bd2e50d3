@@ -305,14 +305,13 @@ export default function Upload() {
         toast.success("Ce document est déjà rempli ✓");
       } else if (data?.partial) {
         console.warn("[Upload] fill-document returned partial result:", data?.error);
-        toast.warning(
-          data?.error
-            ? `PDF generation incomplete: ${data.error}. Showing original document.`
-            : "PDF generation incomplete. Showing original document.",
-        );
+        toast.error(data?.error ?? "Fill failed");
       }
 
-      if (!data?.filled_url) throw new Error(data?.error ?? "Filled PDF preview unavailable");
+      if (!data?.filled_url) {
+        console.error("[Upload] fill-document returned no filled_url:", data);
+        return;
+      }
 
       // Bust any cache so the preview reflects the new file
       const bust = data.filled_url.includes("?") ? "&" : "?";
@@ -328,6 +327,7 @@ export default function Upload() {
       );
       setStep(4);
     } catch (e: any) {
+      console.error("[Upload] generateFilledPreview fatal error:", e);
       toast.error(e.message ?? "Failed to generate filled PDF");
     } finally {
       setFilling(false);

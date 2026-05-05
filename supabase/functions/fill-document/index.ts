@@ -12,9 +12,9 @@ const corsHeaders = {
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 
-function json(body: unknown, status = 200) {
+function json(body: unknown, _status = 200) {
   return new Response(JSON.stringify(body), {
-    status,
+    status: 200,
     headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
 }
@@ -28,31 +28,37 @@ interface FillBody {
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
-  let documentIdForFallback: string | null = null;
-  let supabaseForFallback: ReturnType<typeof createClient> | null = null;
-
   try {
     const authHeader = req.headers.get("Authorization");
     if (!authHeader?.startsWith("Bearer ")) return json({ error: "Unauthorized" }, 401);
 
     const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
-    supabaseForFallback = supabase;
     const { data: userData, error: userErr } = await supabase.auth.getUser(
       authHeader.replace("Bearer ", ""),
     );
     if (userErr || !userData.user) return json({ error: "Invalid token" }, 401);
     const userId = userData.user.id;
 
-    const { rateLimit, rateLimitResponse, logAudit } = await import("../_shared/security.ts");
+    const { rateLimit, logAudit } = await import("../_shared/security.ts");
     const apiRl = await rateLimit({ userId, bucket: "api", limit: 100, windowSeconds: 60 });
     if (!apiRl.allowed) {
       await logAudit(req, { user_id: userId, action: "rate_limited", resource_type: "api", success: false });
-      return rateLimitResponse(apiRl.limit);
+      return json({
+        error: `Rate limit exceeded`,
+        limit: apiRl.limit,
+        partial: true,
+        filled_url: null,
+      });
     }
     const fillRl = await rateLimit({ userId, bucket: "fill", limit: 10, windowSeconds: 3600 });
     if (!fillRl.allowed) {
       await logAudit(req, { user_id: userId, action: "rate_limited", resource_type: "fill", success: false });
-      return rateLimitResponse(fillRl.limit);
+      return json({
+        error: `Rate limit exceeded`,
+        limit: fillRl.limit,
+        partial: true,
+        filled_url: null,
+      });
     }
 
     const body = (await req.json()) as FillBody;
@@ -60,8 +66,6 @@ serve(async (req) => {
     if (!document_id || typeof field_values !== "object" || field_values === null) {
       return json({ error: "document_id and field_values are required" }, 400);
     }
-    documentIdForFallback = document_id;
-
     const { data: doc, error: docErr } = await supabase
       .from("documents")
       .select("*")
@@ -364,38 +368,20 @@ serve(async (req) => {
       matched_keys: debug.matchedKeys ?? {},
       unmatched_keys: debug.unmatchedKeys ?? [],
     });
-  } catch (e) {
-    const message = e instanceof Error ? e.message : "Unknown error";
-    console.error("[fill-document] fatal error", { message, documentIdForFallback });
+  } catch (err) {
+    console.error("[fill-document] FATAL ERROR:", err);
 
-    // Try to return the original PDF as a signed URL so the client can still proceed.
-    try {
-      if (supabaseForFallback && documentIdForFallback) {
-        const { data: doc } = await supabaseForFallback
-          .from("documents")
-          .select("file_path")
-          .eq("id", documentIdForFallback)
-          .single();
-        if (doc?.file_path) {
-          const { data: signed } = await supabaseForFallback.storage
-            .from("documents")
-            .createSignedUrl(doc.file_path, 60 * 60);
-          if (signed?.signedUrl) {
-            return json({
-              partial: true,
-              error: message,
-              filled_url: signed.signedUrl,
-              file_path: doc.file_path,
-              fields_filled: 0,
-              method: "fallback_original",
-            }, 200);
-          }
-        }
-      }
-    } catch (fallbackErr) {
-      console.error("[fill-document] fallback failed", fallbackErr);
-    }
-
-    return json({ partial: true, error: message, filled_url: null }, 200);
+    return new Response(
+      JSON.stringify({
+        error: err instanceof Error ? err.message : String(err),
+        stack: err instanceof Error ? err.stack : undefined,
+        partial: true,
+        filled_url: null,
+      }),
+      {
+        status: 200,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      },
+    );
   }
 });
