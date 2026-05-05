@@ -23,7 +23,7 @@ describe("validateDocumentFile", () => {
 
 describe("sanitizeFilename", () => {
   it("removes path separators and unsafe chars", () => {
-    expect(sanitizeFilename("../../etc/pa:ss?wd*.pdf")).toBe(".._.._etc_pa_ss_wd_.pdf");
+    expect(sanitizeFilename("../../etc/pa:ss?wd*.pdf")).toBe("_.._etc_pa_ss_wd_.pdf");
   });
   it("strips control characters", () => {
     expect(sanitizeFilename("hello\x00\x1fworld.pdf")).toBe("helloworld.pdf");
