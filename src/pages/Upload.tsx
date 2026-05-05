@@ -260,11 +260,31 @@ export default function Upload() {
 
     setFilling(true);
     try {
+      // Ensure all manually entered values are persisted server-side before filling
+      const dirty = fields.filter((f) => f.value != null && f.value !== "");
+      if (dirty.length > 0) {
+        await Promise.all(
+          dirty.map((f) =>
+            supabase.from("document_fields").update({ value: f.value }).eq("id", f.id),
+          ),
+        );
+      }
+
       const fieldValues = Object.fromEntries(
-        fields
-          .filter((field) => field.value != null && field.value !== "")
-          .map((field) => [field.field_name, field.value as string]),
+        dirty.map((field) => [field.field_name, field.value as string]),
       );
+
+      console.log("[Upload] generateFilledPreview", {
+        document_id: doc.id,
+        field_count: dirty.length,
+        field_values: fieldValues,
+      });
+
+      if (Object.keys(fieldValues).length === 0) {
+        toast.error("Please fill at least one field before continuing.");
+        setFilling(false);
+        return;
+      }
 
       const { data, error } = await supabase.functions.invoke("fill-document", {
         body: {
@@ -276,7 +296,11 @@ export default function Upload() {
       if (error) throw error;
       if (!data?.filled_url) throw new Error("Filled PDF preview unavailable");
 
-      setPreviewUrl(data.filled_url);
+      console.log("[Upload] fill-document response", data);
+
+      // Bust any cache so the preview reflects the new file
+      const bust = data.filled_url.includes("?") ? "&" : "?";
+      setPreviewUrl(`${data.filled_url}${bust}t=${Date.now()}`);
       setDoc((current) =>
         current
           ? {
