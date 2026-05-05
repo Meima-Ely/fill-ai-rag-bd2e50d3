@@ -171,6 +171,59 @@ export default function Workspace() {
         </CardContent>
       </Card>
 
+      <Card>
+        <CardContent className="space-y-4 p-6">
+          <div>
+            <h3 className="text-base font-semibold flex items-center gap-2"><KeyRound className="h-4 w-4" /> MCP Access</h3>
+            <p className="text-sm text-muted-foreground">
+              Generate tokens to connect FillAI to AI agents (Claude Desktop, Cursor, ChatGPT).
+              <Link to="/docs/mcp" className="ml-1 underline">Read the docs</Link>.
+            </p>
+          </div>
+
+          {newToken && (
+            <div className="rounded-md border border-primary/40 bg-primary/5 p-3 space-y-2">
+              <p className="text-sm font-medium">Copy your token now — it won't be shown again.</p>
+              <div className="flex gap-2">
+                <Input value={newToken} readOnly className="font-mono text-xs" />
+                <Button variant="outline" size="sm" onClick={() => { navigator.clipboard.writeText(newToken); toast.success("Copied"); }}>
+                  <Copy className="h-4 w-4" />
+                </Button>
+                <Button variant="ghost" size="sm" onClick={() => setNewToken(null)}>Dismiss</Button>
+              </div>
+            </div>
+          )}
+
+          <div className="flex gap-2">
+            <Input placeholder="Token label (e.g. Claude Desktop)" value={mcpLabel} onChange={(e) => setMcpLabel(e.target.value)} />
+            <Button onClick={createMcpToken} disabled={mcpCreating}>
+              {mcpCreating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Plus className="mr-2 h-4 w-4" />}
+              Generate token
+            </Button>
+          </div>
+
+          {mcpTokens.length > 0 && (
+            <div className="space-y-2">
+              {mcpTokens.map((t) => (
+                <div key={t.id} className="flex items-center justify-between rounded-md border p-3 text-sm">
+                  <div>
+                    <div className="font-medium">{t.label}</div>
+                    <div className="text-xs text-muted-foreground font-mono">{t.token_prefix}…</div>
+                    <div className="text-xs text-muted-foreground">
+                      Created {new Date(t.created_at).toLocaleDateString()}
+                      {t.last_used_at && ` · Last used ${new Date(t.last_used_at).toLocaleDateString()}`}
+                    </div>
+                  </div>
+                  <Button variant="ghost" size="sm" onClick={() => revokeMcp(t.id)}>
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
       <Card className="border-destructive/40">
         <CardContent className="space-y-3 p-6">
           <h3 className="text-base font-semibold text-destructive">Danger zone</h3>
