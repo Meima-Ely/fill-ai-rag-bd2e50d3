@@ -114,11 +114,29 @@ serve(async (req) => {
     } catch (_) { /* no form present */ }
 
     let filled = acroFilled;
+    let method: "acroform" | "overlay" | "summary" = acroFilled > 0 ? "acroform" : "overlay";
 
-    if (acroFilled === 0 && fields && fields.length > 0) {
-      for (const f of fields) {
+    // Build a label->value map from detected fields if available, else fall back to keys provided.
+    const summaryEntries: Array<{ label: string; value: string }> = [];
+
+    if (acroFilled === 0) {
+      const fieldsByName = new Map<string, any>();
+      const fieldsById = new Map<string, any>();
+      for (const f of fields ?? []) {
+        fieldsByName.set(f.field_name, f);
+        fieldsById.set(f.id, f);
+      }
+
+      let overlayDrawn = 0;
+      const usedKeys = new Set<string>();
+
+      for (const f of fields ?? []) {
         const value = field_values[f.field_name] ?? field_values[f.id];
-        if (value == null) continue;
+        if (value == null || value === "") continue;
+        usedKeys.add(f.field_name);
+        usedKeys.add(f.id);
+        summaryEntries.push({ label: f.field_name, value: String(value) });
+
         const bbox = f.bbox as { x: number; y: number; w: number; h: number } | null;
         if (!bbox) continue;
         const pageIndex = Math.max(0, (f.page_number ?? 1) - 1);
@@ -135,9 +153,77 @@ serve(async (req) => {
           font: helv,
           color: rgb(0, 0, 0),
         });
-        filled++;
+        overlayDrawn++;
       }
+
+      // Include any extra values the client sent that didn't map to a detected field
+      for (const [k, v] of Object.entries(field_values)) {
+        if (v == null || v === "") continue;
+        if (usedKeys.has(k)) continue;
+        summaryEntries.push({ label: k, value: String(v) });
+      }
+
+      // If nothing was drawn on the original pages, append a summary page so values are visible.
+      if (overlayDrawn === 0 && summaryEntries.length > 0) {
+        const lastPage = pages[pages.length - 1];
+        const size = lastPage ? lastPage.getSize() : { width: 595, height: 842 };
+        const summary = pdf.addPage([size.width, size.height]);
+        const margin = 48;
+        let cursorY = size.height - margin;
+        const titleSize = 18;
+        const labelSize = 11;
+        const valueSize = 12;
+        const lineGap = 8;
+
+        summary.drawText("Filled fields", {
+          x: margin, y: cursorY, size: titleSize, font: helv, color: rgb(0, 0, 0),
+        });
+        cursorY -= titleSize + 16;
+
+        const maxWidth = size.width - margin * 2;
+        const wrap = (text: string, font: any, sz: number): string[] => {
+          const words = text.split(/\s+/);
+          const lines: string[] = [];
+          let cur = "";
+          for (const w of words) {
+            const tryLine = cur ? cur + " " + w : w;
+            if (font.widthOfTextAtSize(tryLine, sz) > maxWidth && cur) {
+              lines.push(cur);
+              cur = w;
+            } else cur = tryLine;
+          }
+          if (cur) lines.push(cur);
+          return lines;
+        };
+
+        for (const entry of summaryEntries) {
+          if (cursorY < margin + 40) break;
+          summary.drawText(entry.label, {
+            x: margin, y: cursorY, size: labelSize, font: helv, color: rgb(0.4, 0.4, 0.4),
+          });
+          cursorY -= labelSize + 4;
+          const lines = wrap(entry.value, helv, valueSize);
+          for (const line of lines) {
+            if (cursorY < margin) break;
+            summary.drawText(line, {
+              x: margin, y: cursorY, size: valueSize, font: helv, color: rgb(0, 0, 0),
+            });
+            cursorY -= valueSize + 2;
+          }
+          cursorY -= lineGap;
+        }
+        method = "summary";
+      }
+
+      filled += summaryEntries.length;
     }
+
+    console.log("[fill-document]", {
+      document_id,
+      received_keys: Object.keys(field_values).length,
+      method,
+      filled,
+    });
 
     const outBytes = await pdf.save();
     const outPath = `filled/${document_id}.pdf`;
