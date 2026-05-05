@@ -1,17 +1,41 @@
-# Fix : la page Documents n'affiche rien
+## Objectif
 
-## Cause
-`src/pages/Documents.tsx` est statique — elle ne fait aucune requête à la BDD. Vérifié en base : 2 documents existent bien pour ton compte (`status=ready`), donc l'upload + analyze fonctionnent, c'est uniquement l'affichage qui manque.
+Permettre à l'utilisateur depuis `/workspace` de :
+- voir l'état de son abonnement Pro (actif, renouvellement, annulation programmée)
+- ouvrir le portail de facturation Stripe pour gérer/annuler/renouveler
+- accéder directement à l'historique de factures
+- se réabonner si l'abonnement est inactif
 
-## Correctif
+## Ce qui est déjà en place
 
-Réécriture de `src/pages/Documents.tsx` pour :
-- Charger les documents via `supabase.from("documents").select(...)` (RLS filtre déjà par `user_id = auth.uid()`)
-- Afficher la liste avec nom, date, taille, progression (`fields_filled/fields_total`) et badge de statut
-- Recherche live par nom (filtrage côté client)
-- Bouton **Download** → `supabase.storage.from("documents").createSignedUrl(file_path, 60)` → ouverture dans un nouvel onglet
-- Bouton **Delete** → `supabase.from("documents").delete().eq("id", ...)` avec confirmation
-- Bouton **Upload** en haut → lien vers `/upload`
-- États loading / vide / "aucun résultat"
+- Edge function `create-portal-session` (déjà créée à l'étape précédente)
+- Hook `useSubscription` qui lit la table `subscriptions` avec realtime
+- Hook `useStripeCheckout` + composant embedded checkout
+- Produit Stripe `pro_monthly` à 29 €/mois
 
-Aucune autre modification, aucune migration nécessaire.
+## Changements
+
+### 1. Nouveau composant `src/components/SubscriptionCard.tsx`
+
+Carte autonome qui :
+- charge l'abonnement via `useSubscription(user.id)`
+- affiche un badge de statut (Active / Trial / Canceled / Payment due…)
+- affiche le plan, la date de prochain renouvellement OU date de fin d'accès si annulé
+- montre un bandeau d'avertissement si `cancel_at_period_end = true`
+- expose 3 boutons :
+  - **Manage subscription / Renew subscription** → ouvre le portail Stripe (nouvel onglet)
+  - **Invoice history** → ouvre le portail Stripe (le portail expose factures + reçus)
+  - **Subscribe again** / **Upgrade to Pro** → ouvre le checkout intégré
+- appelle `create-portal-session` avec `returnUrl = /workspace` et `environment = getStripeEnvironment()`
+
+### 2. Intégration dans `src/pages/Workspace.tsx`
+
+- import `SubscriptionCard`
+- insertion entre la carte API key et la carte MCP
+
+## Notes techniques
+
+- Le portail Stripe regroupe annulation, renouvellement, mise à jour de carte ET historique des factures. Le bouton "Invoice history" pointe sur la même URL (Stripe ouvre directement la section factures dans le portail).
+- Le portail s'ouvre dans un nouvel onglet (`window.open(url, "_blank")`) car non iframable.
+- Realtime déjà câblé : si Stripe webhook met à jour l'état, l'UI se rafraîchit automatiquement.
+- Aucune nouvelle migration ni edge function.
