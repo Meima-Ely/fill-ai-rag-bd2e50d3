@@ -118,6 +118,152 @@ export type Database = {
         }
         Relationships: []
       }
+      rag_chunks: {
+        Row: {
+          chunk_index: number
+          content: string
+          created_at: string
+          id: string
+          metadata: Json
+          source_id: string
+          user_id: string
+        }
+        Insert: {
+          chunk_index?: number
+          content: string
+          created_at?: string
+          id?: string
+          metadata?: Json
+          source_id: string
+          user_id: string
+        }
+        Update: {
+          chunk_index?: number
+          content?: string
+          created_at?: string
+          id?: string
+          metadata?: Json
+          source_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rag_chunks_source_id_fkey"
+            columns: ["source_id"]
+            isOneToOne: false
+            referencedRelation: "rag_sources"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rag_sources: {
+        Row: {
+          chunks_count: number
+          created_at: string
+          error_message: string | null
+          file_path: string | null
+          id: string
+          name: string
+          size_bytes: number
+          source_type: Database["public"]["Enums"]["rag_source_type"]
+          status: Database["public"]["Enums"]["rag_source_status"]
+          tags: string[]
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          chunks_count?: number
+          created_at?: string
+          error_message?: string | null
+          file_path?: string | null
+          id?: string
+          name: string
+          size_bytes?: number
+          source_type: Database["public"]["Enums"]["rag_source_type"]
+          status?: Database["public"]["Enums"]["rag_source_status"]
+          tags?: string[]
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          chunks_count?: number
+          created_at?: string
+          error_message?: string | null
+          file_path?: string | null
+          id?: string
+          name?: string
+          size_bytes?: number
+          source_type?: Database["public"]["Enums"]["rag_source_type"]
+          status?: Database["public"]["Enums"]["rag_source_status"]
+          tags?: string[]
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      user_profiles: {
+        Row: {
+          address: string | null
+          city: string | null
+          company: string | null
+          country: string | null
+          created_at: string
+          custom_fields: Json
+          email: string | null
+          field_updated_at: Json
+          first_name: string | null
+          iban: string | null
+          job_title: string | null
+          last_name: string | null
+          phone: string | null
+          postal_code: string | null
+          siret: string | null
+          tva_number: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          address?: string | null
+          city?: string | null
+          company?: string | null
+          country?: string | null
+          created_at?: string
+          custom_fields?: Json
+          email?: string | null
+          field_updated_at?: Json
+          first_name?: string | null
+          iban?: string | null
+          job_title?: string | null
+          last_name?: string | null
+          phone?: string | null
+          postal_code?: string | null
+          siret?: string | null
+          tva_number?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          address?: string | null
+          city?: string | null
+          company?: string | null
+          country?: string | null
+          created_at?: string
+          custom_fields?: Json
+          email?: string | null
+          field_updated_at?: Json
+          first_name?: string | null
+          iban?: string | null
+          job_title?: string | null
+          last_name?: string | null
+          phone?: string | null
+          postal_code?: string | null
+          siret?: string | null
+          tva_number?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -146,6 +292,8 @@ export type Database = {
         | "checkbox"
         | "signature"
         | "select"
+      rag_source_status: "indexing" | "ready" | "error"
+      rag_source_type: "pdf" | "docx" | "xlsx" | "txt" | "json" | "csv"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -295,6 +443,8 @@ export const Constants = {
         "signature",
         "select",
       ],
+      rag_source_status: ["indexing", "ready", "error"],
+      rag_source_type: ["pdf", "docx", "xlsx", "txt", "json", "csv"],
     },
   },
 } as const
