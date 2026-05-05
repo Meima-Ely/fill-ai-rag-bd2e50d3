@@ -986,12 +986,13 @@ function ExportStep({
           {showPlacer ? (
             <div className="p-3">
               <SignaturePlacer
+                key={placerKey}
                 pdfUrl={previewUrl!}
                 signatureDataUrl={pendingSignature!}
                 documentId={doc.id}
                 onConfirmed={onSignatureConfirmed}
                 onCancel={onCancelPlacement}
-                onReposition={() => { /* placement reset by re-mount via key */ }}
+                onReposition={() => setPlacerKey((k) => k + 1)}
               />
             </div>
           ) : (
