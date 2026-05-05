@@ -74,6 +74,22 @@ export default function Auth() {
                   <Input id="pw-in" type="password" required value={password} onChange={(e) => setPassword(e.target.value)} />
                 </div>
                 <Button type="submit" className="w-full" disabled={busy}>Sign in</Button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (!email) return toast.error("Enter your email first");
+                    setBusy(true);
+                    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+                      redirectTo: `${window.location.origin}/reset-password`,
+                    });
+                    setBusy(false);
+                    if (error) return toast.error(error.message);
+                    toast.success("Check your email for the reset link.");
+                  }}
+                  className="w-full text-center text-xs text-muted-foreground underline-offset-4 hover:underline"
+                >
+                  Forgot password?
+                </button>
               </form>
             </TabsContent>
 
