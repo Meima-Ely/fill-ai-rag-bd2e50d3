@@ -725,6 +725,15 @@ export function PDFEditor({
           </CardContent>
         </Card>
       </div>
+
+      <SignaturePad
+        open={!!signingFieldId}
+        onOpenChange={(o) => { if (!o) setSigningFieldId(null); }}
+        onAdopt={(url) => {
+          if (signingFieldId) commitField(signingFieldId, { value: url });
+          setSigningFieldId(null);
+        }}
+      />
     </div>
   );
 }
