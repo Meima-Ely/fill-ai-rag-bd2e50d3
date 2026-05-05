@@ -925,6 +925,7 @@ function ExportStep({
   onSignatureConfirmed: (url: string) => void;
   onCancelPlacement: () => void;
 }) {
+  const [placerKey, setPlacerKey] = useState(0);
   async function downloadFinal() {
     const url = previewUrl;
     if (!url) {
