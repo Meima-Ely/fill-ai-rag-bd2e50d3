@@ -153,10 +153,45 @@ serve(async (req) => {
         });
       }
 
+      // ----- Log all AcroForm field names for debugging -----
+      const acroFieldNames = formFields.map((f) => f.getName());
+      console.log("[fill-document] AcroForm fields:", acroFieldNames);
+      console.log("[fill-document] field_values keys:", Object.keys(field_values));
+
+      // Normalize: lowercase + strip accents + remove non-alphanumeric
+      const normalize = (s: string) =>
+        s.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+          .toLowerCase().replace(/[^a-z0-9]/g, "");
+
+      // Build lookup: normalized acro name → real acro name
+      const acroByNorm = new Map<string, string>();
+      for (const n of acroFieldNames) acroByNorm.set(normalize(n), n);
+
+      const matchAcroName = (key: string): string | null => {
+        // 1) exact
+        if (acroFieldNames.includes(key)) return key;
+        const nk = normalize(key);
+        // 2) normalized (case-insensitive + accent-insensitive)
+        if (acroByNorm.has(nk)) return acroByNorm.get(nk)!;
+        // 3) partial: acro name contains key, or key contains acro name
+        for (const n of acroFieldNames) {
+          const nn = normalize(n);
+          if (!nn || !nk) continue;
+          if (nn.includes(nk) || nk.includes(nn)) return n;
+        }
+        return null;
+      };
+
+      const matchedKeys: Record<string, string> = {};
+      const unmatchedKeys: string[] = [];
+
       // ----- Fill only empty fields (or all if none prefilled) -----
-      for (const [name, value] of Object.entries(field_values)) {
+      for (const [key, value] of Object.entries(field_values)) {
         if (value == null) continue;
-        if (prefilledNames.has(name)) continue; // skip already-filled
+        const name = matchAcroName(key);
+        if (!name) { unmatchedKeys.push(key); continue; }
+        if (prefilledNames.has(name)) continue;
+        matchedKeys[key] = name;
         try {
           const f = form.getField(name);
           const type = f.constructor.name;
@@ -176,6 +211,10 @@ serve(async (req) => {
           }
         } catch (_) { /* field not in form */ }
       }
+
+      console.log("[fill-document] matched:", matchedKeys, "unmatched:", unmatchedKeys);
+      (globalThis as any).__acroDebug = { acroFieldNames, matchedKeys, unmatchedKeys };
+
       if (acroFilled > 0 && flatten) form.flatten();
     } catch (_) { /* no form present */ }
 
@@ -315,11 +354,15 @@ serve(async (req) => {
       metadata: { filled, method },
     });
 
+    const debug = (globalThis as any).__acroDebug ?? {};
     return json({
       filled_url: signed?.signedUrl ?? null,
       file_path: outPath,
       fields_filled: filled,
       method,
+      acro_field_names: debug.acroFieldNames ?? [],
+      matched_keys: debug.matchedKeys ?? {},
+      unmatched_keys: debug.unmatchedKeys ?? [],
     });
   } catch (e) {
     const message = e instanceof Error ? e.message : "Unknown error";
