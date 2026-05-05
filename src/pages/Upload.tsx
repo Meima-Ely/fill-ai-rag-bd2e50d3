@@ -713,10 +713,26 @@ function PdfPreview({ url, mime }: { url: string | null; mime: string }) {
       </div>
     );
   }
+  // Use iframe (not <object>) — Chrome blocks PDF plugin embedding via <object>
+  // for many cross-origin URLs. #view=FitH improves default zoom.
+  const src = `${url}#view=FitH&toolbar=1`;
   return (
-    <object data={url} type="application/pdf" className="h-[600px] w-full">
-      <iframe src={url} title="PDF preview" className="h-[600px] w-full" />
-    </object>
+    <div className="relative">
+      <iframe
+        src={src}
+        title="PDF preview"
+        className="h-[600px] w-full bg-muted"
+        sandbox="allow-same-origin allow-scripts allow-popups allow-forms"
+      />
+      <a
+        href={url}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="absolute right-2 top-2 rounded-md bg-background/90 px-2 py-1 text-xs shadow hover:bg-background"
+      >
+        Open in new tab ↗
+      </a>
+    </div>
   );
 }
 
