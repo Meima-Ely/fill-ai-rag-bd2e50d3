@@ -354,11 +354,15 @@ serve(async (req) => {
       metadata: { filled, method },
     });
 
+    const debug = (globalThis as any).__acroDebug ?? {};
     return json({
       filled_url: signed?.signedUrl ?? null,
       file_path: outPath,
       fields_filled: filled,
       method,
+      acro_field_names: debug.acroFieldNames ?? [],
+      matched_keys: debug.matchedKeys ?? {},
+      unmatched_keys: debug.unmatchedKeys ?? [],
     });
   } catch (e) {
     const message = e instanceof Error ? e.message : "Unknown error";
