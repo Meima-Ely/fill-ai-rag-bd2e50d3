@@ -48,6 +48,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
+import { EmailComposer } from "@/components/EmailComposer";
 import { PDFEditor, type EditorField, type FieldType as EditorFieldType } from "@/components/PDFEditor";
 import { Pencil } from "lucide-react";
 
@@ -107,8 +108,6 @@ export default function Upload() {
   const [analyzing, setAnalyzing] = useState(false);
   const [signOpen, setSignOpen] = useState(false);
   const [emailOpen, setEmailOpen] = useState(false);
-  const [emailTo, setEmailTo] = useState("");
-  const [emailBody, setEmailBody] = useState("");
 
   const onDrop = useCallback(
     async (accepted: File[], rejected: any[]) => {
@@ -302,14 +301,14 @@ export default function Upload() {
       </div>
 
       <SignatureDialog open={signOpen} onOpenChange={setSignOpen} />
-      <EmailDialog
+      <EmailComposer
         open={emailOpen}
         onOpenChange={setEmailOpen}
-        to={emailTo}
-        setTo={setEmailTo}
-        body={emailBody}
-        setBody={setEmailBody}
+        documentId={doc?.id}
         documentName={doc?.name}
+        documentPath={doc?.file_path}
+        documentType={doc?.mime_type}
+        fields={fields}
       />
     </div>
   );
