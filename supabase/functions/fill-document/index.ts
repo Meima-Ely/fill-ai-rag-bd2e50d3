@@ -91,11 +91,72 @@ serve(async (req) => {
     const helv = await pdf.embedFont(StandardFonts.Helvetica);
     const pages = pdf.getPages();
     let acroFilled = 0;
+    let hasAcroForm = false;
+    let acroTotal = 0;
+    let acroAlreadyFilled = 0;
+    const prefilledNames = new Set<string>();
 
     try {
       const form = pdf.getForm();
+      const formFields = form.getFields();
+      hasAcroForm = formFields.length > 0;
+
+      // ----- DETECTION: count already-filled vs empty AcroForm fields -----
+      for (const f of formFields) {
+        acroTotal++;
+        const name = f.getName();
+        const type = f.constructor.name;
+        let isFilled = false;
+        try {
+          if (type === "PDFTextField") {
+            const t = form.getTextField(name).getText();
+            isFilled = !!(t && t.trim() !== "");
+          } else if (type === "PDFCheckBox") {
+            isFilled = form.getCheckBox(name).isChecked();
+          } else if (type === "PDFDropdown") {
+            const sel = form.getDropdown(name).getSelected();
+            isFilled = Array.isArray(sel) && sel.length > 0;
+          } else if (type === "PDFRadioGroup") {
+            const sel = form.getRadioGroup(name).getSelected();
+            isFilled = !!sel;
+          }
+        } catch (_) { /* ignore */ }
+        if (isFilled) {
+          acroAlreadyFilled++;
+          prefilledNames.add(name);
+        }
+      }
+
+      // ----- ALL fields already filled → short-circuit, return original -----
+      if (hasAcroForm && acroTotal > 0 && acroAlreadyFilled === acroTotal) {
+        const { data: signed } = await supabase.storage
+          .from("documents")
+          .createSignedUrl(doc.file_path, 60 * 60);
+        await supabase
+          .from("documents")
+          .update({ status: "filled", fields_filled: acroTotal })
+          .eq("id", document_id);
+        await logAudit(req, {
+          user_id: userId,
+          action: "fill_document",
+          resource_type: "document",
+          resource_id: document_id,
+          metadata: { method: "already_filled", filled: acroTotal },
+        });
+        return json({
+          already_filled: true,
+          filled_url: signed?.signedUrl ?? null,
+          file_path: doc.file_path,
+          fields_filled: acroTotal,
+          fields_total: acroTotal,
+          method: "already_filled",
+        });
+      }
+
+      // ----- Fill only empty fields (or all if none prefilled) -----
       for (const [name, value] of Object.entries(field_values)) {
         if (value == null) continue;
+        if (prefilledNames.has(name)) continue; // skip already-filled
         try {
           const f = form.getField(name);
           const type = f.constructor.name;
