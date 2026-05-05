@@ -50,6 +50,18 @@ serve(async (req) => {
       return rateLimitResponse(fillRl.limit);
     }
 
+    // Quota check (Free=5, Pro=200 documents/month)
+    const { checkDocumentQuota, incrementDocumentUsage } = await import("../_shared/entitlements.ts");
+    const quota = await checkDocumentQuota(userId, "sandbox");
+    if (!quota.allowed) {
+      return new Response(JSON.stringify({
+        error: "quota_exceeded",
+        message: `Monthly limit reached (${quota.used}/${quota.quota}). Upgrade to Pro for 200 documents/month.`,
+        plan: quota.plan, used: quota.used, quota: quota.quota,
+      }), { status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
+    await incrementDocumentUsage(userId);
+
     const { document_id } = await req.json();
     if (!document_id || typeof document_id !== "string") {
       return new Response(JSON.stringify({ error: "document_id required" }), {
