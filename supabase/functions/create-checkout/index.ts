@@ -12,10 +12,16 @@ Deno.serve(async (req) => {
     if (environment !== "sandbox" && environment !== "live") throw new Error("Invalid environment");
 
     const stripe = createStripeClient(environment as StripeEnv);
-    const prices = await stripe.prices.list({ lookup_keys: [priceId] });
+    const prices = await stripe.prices.list({ lookup_keys: [priceId], expand: ["data.product"] });
     if (!prices.data.length) throw new Error("Price not found");
     const stripePrice = prices.data[0];
     const isRecurring = stripePrice.type === "recurring";
+
+    // Ensure product has a tax_code (required for managed_payments). SaaS = txcd_10103001.
+    const product = stripePrice.product as any;
+    if (product && typeof product === "object" && !product.tax_code) {
+      await stripe.products.update(product.id, { tax_code: "txcd_10103001" });
+    }
 
     const session = await stripe.checkout.sessions.create({
       line_items: [{ price: stripePrice.id, quantity: quantity || 1 }],
