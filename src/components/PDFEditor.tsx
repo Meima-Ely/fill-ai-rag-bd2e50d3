@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/popover";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { SignaturePad } from "@/components/SignaturePad";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorker;
 
