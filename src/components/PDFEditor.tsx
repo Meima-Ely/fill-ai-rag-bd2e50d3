@@ -93,6 +93,7 @@ export function PDFEditor({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [pendingField, setPendingField] = useState<EditorField | null>(null);
   const [generating, setGenerating] = useState(false);
+  const [signingFieldId, setSigningFieldId] = useState<string | null>(null);
 
   const undoStack = useRef<Snapshot[]>([]);
   const redoStack = useRef<Snapshot[]>([]);
