@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   ArrowRight,
   CheckCircle2,
@@ -18,6 +18,9 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import ogImage from "@/assets/og-fillai.jpg";
+import { useAuth } from "@/hooks/useAuth";
+import { useStripeCheckout } from "@/hooks/useStripeCheckout";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 
 const FEATURES = [
   { icon: Brain, title: "AI-Powered Detection", desc: "Detects every field — even on scanned PDFs — using vision models." },
@@ -38,6 +41,7 @@ const STEPS = [
 
 const PLANS = [
   {
+    id: "free",
     name: "Free",
     price: "0€",
     cadence: "/month",
@@ -46,14 +50,16 @@ const PLANS = [
     highlight: false,
   },
   {
+    id: "pro",
     name: "Pro",
     price: "29€",
     cadence: "/month",
     features: ["200 documents / month", "5 users", "Unlimited RAG sources", "All connectors", "Branded emails"],
-    cta: "Start free trial",
+    cta: "Subscribe to Pro",
     highlight: true,
   },
   {
+    id: "enterprise",
     name: "Enterprise",
     price: "Custom",
     cadence: "",
@@ -65,6 +71,27 @@ const PLANS = [
 
 export default function Landing() {
   const [videoOpen, setVideoOpen] = useState(false);
+  const navigate = useNavigate();
+  const { user } = useAuth();
+  const { openCheckout, closeCheckout, isOpen, checkoutElement } = useStripeCheckout();
+
+  const handlePlanCta = (planId: string) => {
+    if (planId === "free") return navigate("/auth");
+    if (planId === "enterprise") {
+      window.location.href = "mailto:hello@braindcode.com?subject=Enterprise%20plan";
+      return;
+    }
+    if (planId === "pro") {
+      if (!user) return navigate("/auth?next=/dashboard");
+      openCheckout({
+        priceId: "pro_monthly",
+        quantity: 1,
+        customerEmail: user.email,
+        userId: user.id,
+        returnUrl: `${window.location.origin}/checkout/return?session_id={CHECKOUT_SESSION_ID}`,
+      });
+    }
+  };
 
   useEffect(() => {
     document.title = "FillAI — AI-Powered PDF Form Filler with E-Signature";
@@ -319,11 +346,13 @@ export default function Landing() {
                   </li>
                 ))}
               </ul>
-              <Link to="/auth" className="mt-8 block">
-                <Button className="w-full" variant={p.highlight ? "default" : "outline"}>
-                  {p.cta}
-                </Button>
-              </Link>
+              <Button
+                className="mt-8 w-full"
+                variant={p.highlight ? "default" : "outline"}
+                onClick={() => handlePlanCta(p.id)}
+              >
+                {p.cta}
+              </Button>
             </Card>
           ))}
         </div>
@@ -381,6 +410,12 @@ export default function Landing() {
           </div>
         </div>
       )}
+
+      <Dialog open={isOpen} onOpenChange={(o) => !o && closeCheckout()}>
+        <DialogContent className="max-w-3xl p-0 max-h-[90vh] overflow-y-auto">
+          {checkoutElement}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
