@@ -108,7 +108,7 @@ serve(async (req) => {
           {
             role: "system",
             content:
-              "You analyze documents (PDF or DOCX) and detect every fillable field. Return only fields the user must fill (no static text). Estimate confidence between 0 and 1 based on label clarity.",
+              "You analyze documents (PDF or DOCX) and detect every fillable field. Return only fields the user must fill (no static text). For EACH field you MUST return a bbox with x, y, w, h expressed as PERCENTAGES of the page (0-100), where (x, y) is the TOP-LEFT corner of the fillable area (the blank line, box, or checkbox region) and (w, h) is its width/height. Be precise — these coordinates are used to draw the value directly onto the PDF. Estimate confidence between 0 and 1 based on label clarity.",
           },
           {
             role: "user",
