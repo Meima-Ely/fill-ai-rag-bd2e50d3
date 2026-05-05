@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   ArrowRight,
   CheckCircle2,
@@ -18,6 +18,9 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import ogImage from "@/assets/og-fillai.jpg";
+import { useAuth } from "@/hooks/useAuth";
+import { useStripeCheckout } from "@/hooks/useStripeCheckout";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 
 const FEATURES = [
   { icon: Brain, title: "AI-Powered Detection", desc: "Detects every field — even on scanned PDFs — using vision models." },
@@ -38,6 +41,7 @@ const STEPS = [
 
 const PLANS = [
   {
+    id: "free",
     name: "Free",
     price: "0€",
     cadence: "/month",
@@ -46,14 +50,16 @@ const PLANS = [
     highlight: false,
   },
   {
+    id: "pro",
     name: "Pro",
     price: "29€",
     cadence: "/month",
     features: ["200 documents / month", "5 users", "Unlimited RAG sources", "All connectors", "Branded emails"],
-    cta: "Start free trial",
+    cta: "Subscribe to Pro",
     highlight: true,
   },
   {
+    id: "enterprise",
     name: "Enterprise",
     price: "Custom",
     cadence: "",
