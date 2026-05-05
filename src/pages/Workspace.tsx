@@ -1,35 +1,132 @@
+import { useEffect, useState } from "react";
+import { Copy, RefreshCw, Trash2, Save, Loader2 } from "lucide-react";
+import { toast } from "sonner";
+
 import { PageHeader } from "@/components/PageHeader";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader,
+  AlertDialogTitle, AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import { supabase } from "@/integrations/supabase/client";
+
+type WS = { id: string; name: string | null; plan: string; api_key: string; logo_url: string | null };
+
+const PLAN_VARIANT: Record<string, "default" | "secondary" | "outline"> = {
+  free: "secondary", pro: "default", enterprise: "outline",
+};
 
 export default function Workspace() {
+  const [ws, setWs] = useState<WS | null>(null);
+  const [name, setName] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [showKey, setShowKey] = useState(false);
+
+  useEffect(() => { load(); }, []);
+
+  async function load() {
+    const { data: u } = await supabase.auth.getUser();
+    if (!u.user) return;
+    let { data } = await supabase.from("workspaces").select("id,name,plan,api_key,logo_url").eq("user_id", u.user.id).maybeSingle();
+    if (!data) {
+      const { data: created } = await supabase.from("workspaces").insert({ user_id: u.user.id, name: "My workspace" })
+        .select("id,name,plan,api_key,logo_url").single();
+      data = created!;
+    }
+    setWs(data);
+    setName(data.name || "");
+  }
+
+  async function save() {
+    if (!ws) return;
+    setSaving(true);
+    const { error } = await supabase.from("workspaces").update({ name }).eq("id", ws.id);
+    setSaving(false);
+    if (error) toast.error(error.message); else { toast.success("Saved"); setWs({ ...ws, name }); }
+  }
+
+  async function regenerateKey() {
+    if (!ws) return;
+    const newKey = crypto.randomUUID().replace(/-/g, "") + crypto.randomUUID().replace(/-/g, "");
+    const { error } = await supabase.from("workspaces").update({ api_key: newKey }).eq("id", ws.id);
+    if (error) toast.error(error.message);
+    else { setWs({ ...ws, api_key: newKey }); toast.success("API key regenerated"); }
+  }
+
+  async function deleteWorkspace() {
+    if (!ws) return;
+    const { error } = await supabase.from("workspaces").delete().eq("id", ws.id);
+    if (error) toast.error(error.message); else { toast.success("Workspace deleted"); load(); }
+  }
+
+  if (!ws) return <div className="p-6 text-muted-foreground">Loading…</div>;
+
+  const masked = showKey ? ws.api_key : ws.api_key.slice(0, 6) + "•".repeat(20) + ws.api_key.slice(-4);
+
   return (
-    <div>
+    <div className="space-y-6">
       <PageHeader title="Workspace Settings" description="General configuration for your workspace." />
 
       <Card>
         <CardContent className="grid gap-4 p-6 sm:grid-cols-2">
           <div className="space-y-2">
-            <Label htmlFor="name">Workspace name</Label>
-            <Input id="name" placeholder="BraindCode" />
+            <Label>Workspace name</Label>
+            <Input value={name} onChange={(e) => setName(e.target.value)} />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="locale">Locale</Label>
-            <Input id="locale" placeholder="fr-FR" />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="tz">Timezone</Label>
-            <Input id="tz" placeholder="Europe/Paris" />
-          </div>
-          <div className="space-y-2">
-            <Label>Members</Label>
-            <Input value="1" readOnly />
+            <Label>Plan</Label>
+            <div><Badge variant={PLAN_VARIANT[ws.plan] || "secondary"} className="capitalize">{ws.plan}</Badge></div>
           </div>
           <div className="sm:col-span-2">
-            <Button>Save changes</Button>
+            <Button onClick={save} disabled={saving}>
+              {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+              Save changes
+            </Button>
           </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardContent className="space-y-3 p-6">
+          <Label>API key</Label>
+          <div className="flex gap-2">
+            <Input value={masked} readOnly className="font-mono text-sm" />
+            <Button variant="outline" onClick={() => setShowKey(!showKey)}>{showKey ? "Hide" : "Show"}</Button>
+            <Button variant="outline" onClick={() => { navigator.clipboard.writeText(ws.api_key); toast.success("Copied"); }}>
+              <Copy className="h-4 w-4" />
+            </Button>
+            <Button variant="outline" onClick={regenerateKey}>
+              <RefreshCw className="h-4 w-4 mr-2" /> Regenerate
+            </Button>
+          </div>
+          <p className="text-xs text-muted-foreground">Use this key for programmatic access via the API.</p>
+        </CardContent>
+      </Card>
+
+      <Card className="border-destructive/40">
+        <CardContent className="space-y-3 p-6">
+          <h3 className="text-base font-semibold text-destructive">Danger zone</h3>
+          <p className="text-sm text-muted-foreground">Permanently delete this workspace and all its data.</p>
+          <AlertDialog>
+            <AlertDialogTrigger asChild>
+              <Button variant="destructive"><Trash2 className="mr-2 h-4 w-4" />Delete workspace</Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Delete this workspace?</AlertDialogTitle>
+                <AlertDialogDescription>This action cannot be undone. All members and invitations will be removed.</AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction onClick={deleteWorkspace} className="bg-destructive hover:bg-destructive/90">Delete</AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
         </CardContent>
       </Card>
     </div>
