@@ -32,12 +32,39 @@ export default function Workspace() {
   async function load() {
     const { data: u } = await supabase.auth.getUser();
     if (!u.user) return;
-    let { data } = await supabase.from("workspaces").select("id,name,plan,api_key,logo_url").eq("user_id", u.user.id).maybeSingle();
+    let { data, error } = await supabase
+      .from("workspaces")
+      .select("id,name,plan,api_key,logo_url")
+      .eq("user_id", u.user.id)
+      .maybeSingle();
+    if (error) { toast.error(error.message); return; }
     if (!data) {
-      const { data: created } = await supabase.from("workspaces").insert({ user_id: u.user.id, name: "My workspace" })
-        .select("id,name,plan,api_key,logo_url").single();
-      data = created!;
+      // Try to find a workspace where the user is a member
+      const { data: mem } = await supabase
+        .from("workspace_members")
+        .select("workspace_id")
+        .eq("user_id", u.user.id)
+        .limit(1)
+        .maybeSingle();
+      if (mem?.workspace_id) {
+        const { data: shared } = await supabase
+          .from("workspaces")
+          .select("id,name,plan,api_key,logo_url")
+          .eq("id", mem.workspace_id)
+          .maybeSingle();
+        data = shared ?? null;
+      }
     }
+    if (!data) {
+      const { data: created, error: insErr } = await supabase
+        .from("workspaces")
+        .insert({ user_id: u.user.id, name: "My workspace" })
+        .select("id,name,plan,api_key,logo_url")
+        .single();
+      if (insErr) { toast.error(insErr.message); return; }
+      data = created;
+    }
+    if (!data) return;
     setWs(data);
     setName(data.name || "");
   }
