@@ -47,11 +47,27 @@ export default function Team() {
 
   useEffect(() => { (async () => {
     const { data: u } = await supabase.auth.getUser();
-    if (!u.user) return;
-    const { data: ws } = await supabase.from("workspaces").select("id").eq("user_id", u.user.id).maybeSingle();
-    if (!ws) { setLoading(false); return; }
-    setWorkspaceId(ws.id);
-    await refresh(ws.id);
+    if (!u.user) { setLoading(false); return; }
+    const { data: ws } = await supabase
+      .from("workspaces")
+      .select("id")
+      .eq("user_id", u.user.id)
+      .order("created_at", { ascending: true })
+      .limit(1)
+      .maybeSingle();
+    let wsId = ws?.id;
+    if (!wsId) {
+      const { data: mem } = await supabase
+        .from("workspace_members")
+        .select("workspace_id")
+        .eq("user_id", u.user.id)
+        .limit(1)
+        .maybeSingle();
+      wsId = mem?.workspace_id;
+    }
+    if (!wsId) { setLoading(false); return; }
+    setWorkspaceId(wsId);
+    await refresh(wsId);
     setLoading(false);
   })(); }, []);
 
