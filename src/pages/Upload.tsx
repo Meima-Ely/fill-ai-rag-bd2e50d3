@@ -338,9 +338,17 @@ export default function Upload() {
         {step === 4 && doc && (
           <ExportStep
             doc={doc}
-            previewUrl={previewUrl}
+            previewUrl={signedUrl ?? previewUrl}
+            signed={!!signedUrl}
+            pendingSignature={pendingSignature}
             onSign={() => setSignOpen(true)}
             onEmail={() => setEmailOpen(true)}
+            onSignatureConfirmed={(url) => {
+              setSignedUrl(url);
+              setPendingSignature(null);
+              toast.success("Document signé");
+            }}
+            onCancelPlacement={() => setPendingSignature(null)}
           />
         )}
       </div>
@@ -349,8 +357,10 @@ export default function Upload() {
         open={signOpen}
         onOpenChange={setSignOpen}
         saveToProfile
-        onAdopt={() => {
-          toast.success("Signature saved");
+        onAdopt={(dataUrl) => {
+          setPendingSignature(dataUrl);
+          setSignedUrl(null);
+          toast.success("Signature adopted — placez-la sur le document");
         }}
       />
       <EmailComposer
