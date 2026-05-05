@@ -154,6 +154,18 @@ serve(async (req) => {
                         page_number: { type: "integer" },
                         confidence: { type: "number", minimum: 0, maximum: 1 },
                         required: { type: "boolean" },
+                        bbox: {
+                          type: "object",
+                          description: "Bounding box of the fillable area in percentage of the page (0-100). x,y are top-left.",
+                          properties: {
+                            x: { type: "number", minimum: 0, maximum: 100 },
+                            y: { type: "number", minimum: 0, maximum: 100 },
+                            w: { type: "number", minimum: 0, maximum: 100 },
+                            h: { type: "number", minimum: 0, maximum: 100 },
+                          },
+                          required: ["x", "y", "w", "h"],
+                          additionalProperties: false,
+                        },
                       },
                       required: [
                         "field_name",
@@ -161,6 +173,7 @@ serve(async (req) => {
                         "page_number",
                         "confidence",
                         "required",
+                        "bbox",
                       ],
                       additionalProperties: false,
                     },
