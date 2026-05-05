@@ -86,6 +86,11 @@ Deno.serve(async (req) => {
       });
     }
 
+    // Pro-only feature
+    const { requirePro } = await import("../_shared/entitlements.ts");
+    const proGate = await requirePro(user.id, "sandbox");
+    if (proGate) return proGate;
+
     const body = await req.json();
     const { document_id, signer_name, signer_email, message, app_url } = body ?? {};
     if (!document_id || !signer_name || !signer_email) {

@@ -54,6 +54,11 @@ serve(async (req) => {
       });
     }
 
+    // Pro-only feature
+    const { requirePro } = await import("../_shared/entitlements.ts");
+    const proGate = await requirePro(userId, "sandbox");
+    if (proGate) return proGate;
+
     // Generate random token
     const bytes = new Uint8Array(32);
     crypto.getRandomValues(bytes);
