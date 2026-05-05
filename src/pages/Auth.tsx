@@ -64,6 +64,38 @@ export default function Auth() {
               <TabsTrigger value="signup">Sign up</TabsTrigger>
             </TabsList>
 
+            <Button
+              type="button"
+              variant="outline"
+              className="mt-4 w-full"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                const result = await lovable.auth.signInWithOAuth("google", {
+                  redirect_uri: `${window.location.origin}/dashboard`,
+                });
+                if (result.error) {
+                  setBusy(false);
+                  toast.error(result.error.message ?? "Google sign-in failed");
+                  return;
+                }
+                if (result.redirected) return;
+                navigate("/dashboard");
+              }}
+            >
+              Continue with Google
+            </Button>
+
+            <div className="my-4 flex items-center gap-2 text-xs text-muted-foreground">
+              <div className="h-px flex-1 bg-border" />
+              <span>or</span>
+              <div className="h-px flex-1 bg-border" />
+            </div>
+
+              <TabsTrigger value="signin">Sign in</TabsTrigger>
+              <TabsTrigger value="signup">Sign up</TabsTrigger>
+            </TabsList>
+
             <TabsContent value="signin">
               <form onSubmit={handleSignIn} className="mt-4 space-y-3">
                 <div className="space-y-2">
