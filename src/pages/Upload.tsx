@@ -108,8 +108,6 @@ export default function Upload() {
   const [analyzing, setAnalyzing] = useState(false);
   const [signOpen, setSignOpen] = useState(false);
   const [emailOpen, setEmailOpen] = useState(false);
-  const [emailTo, setEmailTo] = useState("");
-  const [emailBody, setEmailBody] = useState("");
 
   const onDrop = useCallback(
     async (accepted: File[], rejected: any[]) => {
