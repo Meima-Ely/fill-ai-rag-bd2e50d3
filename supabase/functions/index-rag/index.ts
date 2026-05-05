@@ -1,0 +1,156 @@
+// Index a RAG source: download file, chunk text, store chunks
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers":
+    "authorization, x-client-info, apikey, content-type",
+};
+
+function chunkText(text: string, size = 800, overlap = 100): string[] {
+  const clean = text.replace(/\s+/g, " ").trim();
+  if (!clean) return [];
+  const chunks: string[] = [];
+  let i = 0;
+  while (i < clean.length) {
+    chunks.push(clean.slice(i, i + size));
+    i += size - overlap;
+  }
+  return chunks;
+}
+
+async function extractText(
+  bytes: Uint8Array,
+  mime: string,
+  name: string,
+): Promise<string> {
+  const lower = name.toLowerCase();
+  if (
+    mime.startsWith("text/") ||
+    lower.endsWith(".txt") ||
+    lower.endsWith(".csv") ||
+    lower.endsWith(".json")
+  ) {
+    return new TextDecoder().decode(bytes);
+  }
+  // For PDF/DOCX/XLSX, fallback: send to Lovable AI for extraction
+  const apiKey = Deno.env.get("LOVABLE_API_KEY");
+  if (!apiKey) return "";
+  const b64 = btoa(String.fromCharCode(...bytes));
+  const dataUrl = `data:${mime};base64,${b64}`;
+  const res = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      model: "google/gemini-2.5-flash",
+      messages: [
+        {
+          role: "user",
+          content: [
+            { type: "text", text: "Extract all readable text from this document. Output plain text only, no commentary." },
+            { type: "image_url", image_url: { url: dataUrl } },
+          ],
+        },
+      ],
+    }),
+  });
+  if (!res.ok) return "";
+  const data = await res.json();
+  return data?.choices?.[0]?.message?.content ?? "";
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+
+  try {
+    const authHeader = req.headers.get("Authorization");
+    if (!authHeader) {
+      return new Response(JSON.stringify({ error: "Unauthorized" }), {
+        status: 401,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const supabase = createClient(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+    );
+
+    const userClient = createClient(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("SUPABASE_ANON_KEY")!,
+      { global: { headers: { Authorization: authHeader } } },
+    );
+    const { data: userData } = await userClient.auth.getUser();
+    const user = userData.user;
+    if (!user) {
+      return new Response(JSON.stringify({ error: "Unauthorized" }), {
+        status: 401,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const { source_id } = await req.json();
+    if (!source_id) {
+      return new Response(JSON.stringify({ error: "source_id required" }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const { data: source, error: srcErr } = await supabase
+      .from("rag_sources")
+      .select("*")
+      .eq("id", source_id)
+      .eq("user_id", user.id)
+      .single();
+
+    if (srcErr || !source) {
+      return new Response(JSON.stringify({ error: "Source not found" }), {
+        status: 404,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const { data: file, error: dlErr } = await supabase.storage
+      .from("rag-sources")
+      .download(source.file_path);
+
+    if (dlErr || !file) throw new Error(dlErr?.message ?? "Download failed");
+
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const text = await extractText(bytes, file.type, source.name);
+    const chunks = chunkText(text);
+
+    if (chunks.length > 0) {
+      const rows = chunks.map((content, idx) => ({
+        source_id,
+        user_id: user.id,
+        chunk_index: idx,
+        content,
+        metadata: { source_name: source.name },
+      }));
+      const { error: insErr } = await supabase.from("rag_chunks").insert(rows);
+      if (insErr) throw insErr;
+    }
+
+    await supabase
+      .from("rag_sources")
+      .update({ status: "ready", chunks_count: chunks.length })
+      .eq("id", source_id);
+
+    return new Response(
+      JSON.stringify({ ok: true, chunks: chunks.length }),
+      { headers: { ...corsHeaders, "Content-Type": "application/json" } },
+    );
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    return new Response(JSON.stringify({ error: msg }), {
+      status: 500,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+});
