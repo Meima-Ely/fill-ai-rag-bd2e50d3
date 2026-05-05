@@ -20,6 +20,7 @@ import NotFound from "./pages/NotFound";
 import ApiDocs from "./pages/ApiDocs";
 import Landing from "./pages/Landing";
 import ResetPassword from "./pages/ResetPassword";
+import McpDocs from "./pages/McpDocs";
 
 const queryClient = new QueryClient();
 
@@ -36,6 +37,7 @@ const App = () => (
           <Route path="/sign/:token" element={<Sign />} />
           <Route path="/invite/:token" element={<Invite />} />
           <Route path="/docs/api" element={<ApiDocs />} />
+          <Route path="/docs/mcp" element={<McpDocs />} />
           <Route element={<AppLayout />}>
             <Route path="/dashboard" element={<Dashboard />} />
             <Route path="/upload" element={<Upload />} />
