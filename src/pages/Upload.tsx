@@ -280,11 +280,8 @@ export default function Upload() {
         field_values: fieldValues,
       });
 
-      if (Object.keys(fieldValues).length === 0) {
-        toast.error("Please fill at least one field before continuing.");
-        setFilling(false);
-        return;
-      }
+      // Allow continuing with no values: the edge function may detect the doc
+      // is already pre-filled (already_filled: true) and short-circuit.
 
       const { data, error } = await supabase.functions.invoke("fill-document", {
         body: {
@@ -304,7 +301,9 @@ export default function Upload() {
 
       console.log("[Upload] fill-document response", data);
 
-      if (data?.partial) {
+      if (data?.already_filled) {
+        toast.success("Ce document est déjà rempli ✓");
+      } else if (data?.partial) {
         console.warn("[Upload] fill-document returned partial result:", data?.error);
         toast.warning(
           data?.error
