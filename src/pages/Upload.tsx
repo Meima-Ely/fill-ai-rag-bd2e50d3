@@ -48,6 +48,8 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
+import { PDFEditor, type EditorField, type FieldType as EditorFieldType } from "@/components/PDFEditor";
+import { Pencil } from "lucide-react";
 
 const MAX_BYTES = 20 * 1024 * 1024;
 const ACCEPTED = {
@@ -520,6 +522,26 @@ function FillStep({
   onContinue: () => void;
 }) {
   const [savingId, setSavingId] = useState<string | null>(null);
+  const [editorOpen, setEditorOpen] = useState(false);
+
+  const editorFields: EditorField[] = fields.map((f) => {
+    const allowed: EditorFieldType[] = ["text", "checkbox", "date", "number", "signature"];
+    const type = (allowed.includes(f.field_type as EditorFieldType)
+      ? f.field_type
+      : "text") as EditorFieldType;
+    return {
+      id: f.id,
+      page: f.page_number,
+      type,
+      origin: "auto",
+      x: 0.1, y: 0.1 + (fields.indexOf(f) % 10) * 0.05,
+      width: 0.3, height: 0.03,
+      value: f.value ?? undefined,
+      label: f.field_name,
+      required: f.required,
+      confidence: f.confidence ?? undefined,
+    };
+  });
 
   async function updateField(id: string, value: string) {
     setFields(fields.map((f) => (f.id === id ? { ...f, value, source: f.source ?? "user" } : f)));
@@ -550,12 +572,19 @@ function FillStep({
   }
 
   return (
+    <>
     <div className="grid gap-4 lg:grid-cols-[1fr_1.2fr]">
       <Card>
         <CardContent className="space-y-3 p-4">
           <div className="flex items-center justify-between">
             <div className="text-sm font-medium">Fields ({fields.length})</div>
-            <Button size="sm" onClick={onContinue}>Continue →</Button>
+            <div className="flex gap-2">
+              <Button size="sm" variant="outline" onClick={() => setEditorOpen(true)}>
+                <Pencil className="mr-1 h-3.5 w-3.5" />
+                Edit Manually
+              </Button>
+              <Button size="sm" onClick={onContinue}>Continue →</Button>
+            </div>
           </div>
           <div className="space-y-3">
             {fields.map((f) => {
@@ -616,6 +645,26 @@ function FillStep({
         </CardContent>
       </Card>
     </div>
+
+    <Dialog open={editorOpen} onOpenChange={setEditorOpen}>
+      <DialogContent className="max-w-[95vw] sm:max-w-[95vw] p-4">
+        <DialogHeader>
+          <DialogTitle>Manual field editor — {doc.name}</DialogTitle>
+        </DialogHeader>
+        {previewUrl ? (
+          <PDFEditor
+            fileUrl={previewUrl}
+            initialFields={editorFields}
+            onApply={() => { setEditorOpen(false); toast.success("Manual edits saved"); }}
+          />
+        ) : (
+          <div className="py-12 text-center text-sm text-muted-foreground">
+            PDF preview not available.
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+    </>
   );
 }
 
