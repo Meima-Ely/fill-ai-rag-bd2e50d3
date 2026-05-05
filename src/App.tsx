@@ -18,6 +18,7 @@ import Sign from "./pages/Sign";
 import Invite from "./pages/Invite";
 import NotFound from "./pages/NotFound";
 import ApiDocs from "./pages/ApiDocs";
+import Landing from "./pages/Landing";
 
 const queryClient = new QueryClient();
 
@@ -28,12 +29,13 @@ const App = () => (
       <Sonner />
       <BrowserRouter>
         <Routes>
+          <Route path="/" element={<Landing />} />
           <Route path="/auth" element={<Auth />} />
           <Route path="/sign/:token" element={<Sign />} />
           <Route path="/invite/:token" element={<Invite />} />
           <Route path="/docs/api" element={<ApiDocs />} />
           <Route element={<AppLayout />}>
-            <Route path="/" element={<Dashboard />} />
+            <Route path="/dashboard" element={<Dashboard />} />
             <Route path="/upload" element={<Upload />} />
             <Route path="/documents" element={<Documents />} />
             <Route path="/rag" element={<Rag />} />
