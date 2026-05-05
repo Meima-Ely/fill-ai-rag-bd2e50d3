@@ -246,7 +246,7 @@ serve(async (req) => {
       action: "fill_document",
       resource_type: "document",
       resource_id: document_id,
-      metadata: { filled, method: acroFilled > 0 ? "acroform" : "overlay" },
+      metadata: { filled, method },
     });
 
     return json({
