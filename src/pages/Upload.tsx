@@ -111,6 +111,8 @@ export default function Upload() {
   const [analyzing, setAnalyzing] = useState(false);
   const [signOpen, setSignOpen] = useState(false);
   const [emailOpen, setEmailOpen] = useState(false);
+  const [pendingSignature, setPendingSignature] = useState<string | null>(null);
+  const [signedUrl, setSignedUrl] = useState<string | null>(null);
 
   const onDrop = useCallback(
     async (accepted: File[], rejected: any[]) => {
