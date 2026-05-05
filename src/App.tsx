@@ -19,6 +19,7 @@ import Invite from "./pages/Invite";
 import NotFound from "./pages/NotFound";
 import ApiDocs from "./pages/ApiDocs";
 import Landing from "./pages/Landing";
+import ResetPassword from "./pages/ResetPassword";
 
 const queryClient = new QueryClient();
 
@@ -31,6 +32,7 @@ const App = () => (
         <Routes>
           <Route path="/" element={<Landing />} />
           <Route path="/auth" element={<Auth />} />
+          <Route path="/reset-password" element={<ResetPassword />} />
           <Route path="/sign/:token" element={<Sign />} />
           <Route path="/invite/:token" element={<Invite />} />
           <Route path="/docs/api" element={<ApiDocs />} />
