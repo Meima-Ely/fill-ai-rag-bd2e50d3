@@ -346,11 +346,13 @@ export default function Landing() {
                   </li>
                 ))}
               </ul>
-              <Link to="/auth" className="mt-8 block">
-                <Button className="w-full" variant={p.highlight ? "default" : "outline"}>
-                  {p.cta}
-                </Button>
-              </Link>
+              <Button
+                className="mt-8 w-full"
+                variant={p.highlight ? "default" : "outline"}
+                onClick={() => handlePlanCta(p.id)}
+              >
+                {p.cta}
+              </Button>
             </Card>
           ))}
         </div>
