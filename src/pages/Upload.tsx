@@ -293,10 +293,27 @@ export default function Upload() {
         },
       });
 
-      if (error) throw error;
-      if (!data?.filled_url) throw new Error("Filled PDF preview unavailable");
+      if (error) {
+        console.error("[Upload] fill-document supabase error (raw):", error);
+        // Try to surface details if the function returned a body
+        // @ts-ignore - context may include response
+        const ctx = (error as any).context;
+        if (ctx?.body) console.error("[Upload] fill-document error body:", ctx.body);
+        throw error;
+      }
 
       console.log("[Upload] fill-document response", data);
+
+      if (data?.partial) {
+        console.warn("[Upload] fill-document returned partial result:", data?.error);
+        toast.warning(
+          data?.error
+            ? `PDF generation incomplete: ${data.error}. Showing original document.`
+            : "PDF generation incomplete. Showing original document.",
+        );
+      }
+
+      if (!data?.filled_url) throw new Error(data?.error ?? "Filled PDF preview unavailable");
 
       // Bust any cache so the preview reflects the new file
       const bust = data.filled_url.includes("?") ? "&" : "?";
@@ -305,7 +322,7 @@ export default function Upload() {
         current
           ? {
               ...current,
-              status: "filled",
+              status: data.partial ? current.status : "filled",
               fields_filled: data.fields_filled ?? current.fields_filled,
             }
           : current,
