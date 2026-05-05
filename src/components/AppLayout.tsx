@@ -1,10 +1,12 @@
-import { Outlet, useLocation } from "react-router-dom";
-import { Moon, Sun } from "lucide-react";
+import { Navigate, Outlet, useLocation } from "react-router-dom";
+import { Moon, Sun, LogOut } from "lucide-react";
 
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { Button } from "@/components/ui/button";
 import { AppSidebar } from "@/components/AppSidebar";
 import { useTheme } from "@/hooks/useTheme";
+import { useAuth } from "@/hooks/useAuth";
+import { supabase } from "@/integrations/supabase/client";
 
 const ROUTE_LABELS: Record<string, string> = {
   "": "Dashboard",
@@ -20,7 +22,6 @@ function Breadcrumb() {
   const { pathname } = useLocation();
   const segs = pathname.split("/").filter(Boolean);
   const trail = segs.length === 0 ? ["Dashboard"] : ["FillAI", ...segs.map((s) => ROUTE_LABELS[s] ?? s)];
-
   return (
     <nav className="text-sm text-muted-foreground">
       {trail.map((s, i) => (
@@ -35,12 +36,15 @@ function Breadcrumb() {
 
 export default function AppLayout() {
   const { theme, toggle } = useTheme();
+  const { session, loading } = useAuth();
+
+  if (loading) return null;
+  if (!session) return <Navigate to="/auth" replace />;
 
   return (
     <SidebarProvider>
       <div className="flex min-h-screen w-full">
         <AppSidebar />
-
         <div className="flex flex-1 flex-col">
           <header className="sticky top-0 z-30 flex h-14 items-center gap-4 border-b border-border bg-background/80 px-4 backdrop-blur">
             <SidebarTrigger />
@@ -49,9 +53,11 @@ export default function AppLayout() {
               <Button variant="ghost" size="icon" onClick={toggle} aria-label="Toggle theme">
                 {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
               </Button>
+              <Button variant="ghost" size="icon" onClick={() => supabase.auth.signOut()} aria-label="Sign out">
+                <LogOut className="h-4 w-4" />
+              </Button>
             </div>
           </header>
-
           <main className="flex-1 p-6">
             <Outlet />
           </main>
