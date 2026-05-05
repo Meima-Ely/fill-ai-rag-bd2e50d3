@@ -93,7 +93,13 @@ serve(async (req) => {
     if (dlErr || !fileBlob) throw new Error("Could not download file: " + dlErr?.message);
 
     const arrayBuf = await fileBlob.arrayBuffer();
-    const base64 = btoa(String.fromCharCode(...new Uint8Array(arrayBuf)));
+    const bytes = new Uint8Array(arrayBuf);
+    let binary = "";
+    const CHUNK = 0x8000;
+    for (let i = 0; i < bytes.length; i += CHUNK) {
+      binary += String.fromCharCode.apply(null, Array.from(bytes.subarray(i, i + CHUNK)));
+    }
+    const base64 = btoa(binary);
 
     // Call Lovable AI gateway with tool calling for structured output
     const aiResp = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
