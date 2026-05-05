@@ -20,6 +20,7 @@ import NotFound from "./pages/NotFound";
 import ApiDocs from "./pages/ApiDocs";
 import Landing from "./pages/Landing";
 import ResetPassword from "./pages/ResetPassword";
+import McpDocs from "./pages/McpDocs";
 
 const queryClient = new QueryClient();
 
