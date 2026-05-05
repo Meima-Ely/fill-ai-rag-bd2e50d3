@@ -1,0 +1,221 @@
+import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers":
+    "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
+};
+
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
+const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY")!;
+
+serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+
+  try {
+    if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY not configured");
+
+    const authHeader = req.headers.get("Authorization");
+    if (!authHeader) {
+      return new Response(JSON.stringify({ error: "Unauthorized" }), {
+        status: 401,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+    const { data: userData, error: userErr } = await supabase.auth.getUser(
+      authHeader.replace("Bearer ", "")
+    );
+    if (userErr || !userData.user) {
+      return new Response(JSON.stringify({ error: "Invalid token" }), {
+        status: 401,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    const userId = userData.user.id;
+
+    const { document_id } = await req.json();
+    if (!document_id || typeof document_id !== "string") {
+      return new Response(JSON.stringify({ error: "document_id required" }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    // Load document & verify ownership
+    const { data: doc, error: docErr } = await supabase
+      .from("documents")
+      .select("*")
+      .eq("id", document_id)
+      .eq("user_id", userId)
+      .single();
+    if (docErr || !doc) {
+      return new Response(JSON.stringify({ error: "Document not found" }), {
+        status: 404,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    await supabase.from("documents").update({ status: "analyzing" }).eq("id", document_id);
+
+    // Download file
+    const { data: fileBlob, error: dlErr } = await supabase.storage
+      .from("documents")
+      .download(doc.file_path);
+    if (dlErr || !fileBlob) throw new Error("Could not download file: " + dlErr?.message);
+
+    const arrayBuf = await fileBlob.arrayBuffer();
+    const base64 = btoa(String.fromCharCode(...new Uint8Array(arrayBuf)));
+
+    // Call Lovable AI gateway with tool calling for structured output
+    const aiResp = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${LOVABLE_API_KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: "google/gemini-2.5-flash",
+        messages: [
+          {
+            role: "system",
+            content:
+              "You analyze documents (PDF or DOCX) and detect every fillable field. Return only fields the user must fill (no static text). Estimate confidence between 0 and 1 based on label clarity.",
+          },
+          {
+            role: "user",
+            content: [
+              { type: "text", text: `Detect all fillable fields in this document: ${doc.name}` },
+              {
+                type: "image_url",
+                image_url: { url: `data:${doc.mime_type};base64,${base64}` },
+              },
+            ],
+          },
+        ],
+        tools: [
+          {
+            type: "function",
+            function: {
+              name: "report_fields",
+              description: "Report all detected fillable fields in the document.",
+              parameters: {
+                type: "object",
+                properties: {
+                  pages: { type: "integer", description: "Total pages in the document" },
+                  fields: {
+                    type: "array",
+                    items: {
+                      type: "object",
+                      properties: {
+                        field_name: { type: "string" },
+                        field_type: {
+                          type: "string",
+                          enum: [
+                            "text",
+                            "email",
+                            "phone",
+                            "date",
+                            "number",
+                            "currency",
+                            "checkbox",
+                            "signature",
+                            "select",
+                          ],
+                        },
+                        page_number: { type: "integer" },
+                        confidence: { type: "number", minimum: 0, maximum: 1 },
+                        required: { type: "boolean" },
+                      },
+                      required: [
+                        "field_name",
+                        "field_type",
+                        "page_number",
+                        "confidence",
+                        "required",
+                      ],
+                      additionalProperties: false,
+                    },
+                  },
+                },
+                required: ["pages", "fields"],
+                additionalProperties: false,
+              },
+            },
+          },
+        ],
+        tool_choice: { type: "function", function: { name: "report_fields" } },
+      }),
+    });
+
+    if (!aiResp.ok) {
+      const errText = await aiResp.text();
+      console.error("AI gateway error", aiResp.status, errText);
+      await supabase
+        .from("documents")
+        .update({ status: "error", error_message: `AI error ${aiResp.status}` })
+        .eq("id", document_id);
+
+      if (aiResp.status === 429) {
+        return new Response(JSON.stringify({ error: "Rate limited. Try again shortly." }), {
+          status: 429,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      if (aiResp.status === 402) {
+        return new Response(
+          JSON.stringify({ error: "AI credits exhausted. Add funds in Settings." }),
+          { status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+      return new Response(JSON.stringify({ error: "AI analysis failed" }), {
+        status: 500,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const aiJson = await aiResp.json();
+    const toolCall = aiJson.choices?.[0]?.message?.tool_calls?.[0];
+    const args = toolCall ? JSON.parse(toolCall.function.arguments) : { pages: 1, fields: [] };
+    const fields = args.fields ?? [];
+    const pages = args.pages ?? 1;
+
+    // Persist fields
+    if (fields.length > 0) {
+      const rows = fields.map((f: any) => ({
+        document_id,
+        user_id: userId,
+        field_name: f.field_name,
+        field_type: f.field_type,
+        page_number: f.page_number ?? 1,
+        confidence: f.confidence ?? null,
+        required: !!f.required,
+      }));
+      await supabase.from("document_fields").insert(rows);
+    }
+
+    await supabase
+      .from("documents")
+      .update({
+        status: "ready",
+        pages,
+        fields_total: fields.length,
+        fields_filled: 0,
+      })
+      .eq("id", document_id);
+
+    return new Response(JSON.stringify({ success: true, pages, fields_count: fields.length }), {
+      status: 200,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  } catch (e) {
+    console.error("analyze-document error:", e);
+    return new Response(
+      JSON.stringify({ error: e instanceof Error ? e.message : "Unknown error" }),
+      { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+    );
+  }
+});
