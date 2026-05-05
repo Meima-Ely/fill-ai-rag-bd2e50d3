@@ -71,6 +71,27 @@ const PLANS = [
 
 export default function Landing() {
   const [videoOpen, setVideoOpen] = useState(false);
+  const navigate = useNavigate();
+  const { user } = useAuth();
+  const { openCheckout, closeCheckout, isOpen, checkoutElement } = useStripeCheckout();
+
+  const handlePlanCta = (planId: string) => {
+    if (planId === "free") return navigate("/auth");
+    if (planId === "enterprise") {
+      window.location.href = "mailto:hello@braindcode.com?subject=Enterprise%20plan";
+      return;
+    }
+    if (planId === "pro") {
+      if (!user) return navigate("/auth?next=/dashboard");
+      openCheckout({
+        priceId: "pro_monthly",
+        quantity: 1,
+        customerEmail: user.email,
+        userId: user.id,
+        returnUrl: `${window.location.origin}/checkout/return?session_id={CHECKOUT_SESSION_ID}`,
+      });
+    }
+  };
 
   useEffect(() => {
     document.title = "FillAI — AI-Powered PDF Form Filler with E-Signature";
