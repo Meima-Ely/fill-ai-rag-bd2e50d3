@@ -14,6 +14,7 @@ import Brand from "./pages/Brand";
 import Team from "./pages/Team";
 import Auth from "./pages/Auth";
 import Sign from "./pages/Sign";
+import Invite from "./pages/Invite";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -27,6 +28,7 @@ const App = () => (
         <Routes>
           <Route path="/auth" element={<Auth />} />
           <Route path="/sign/:token" element={<Sign />} />
+          <Route path="/invite/:token" element={<Invite />} />
           <Route element={<AppLayout />}>
             <Route path="/" element={<Dashboard />} />
             <Route path="/upload" element={<Upload />} />
