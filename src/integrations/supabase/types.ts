@@ -58,6 +58,7 @@ export type Database = {
       }
       document_fields: {
         Row: {
+          acro_field_name: string | null
           bbox: Json | null
           confidence: number | null
           created_at: string
@@ -73,6 +74,7 @@ export type Database = {
           value: string | null
         }
         Insert: {
+          acro_field_name?: string | null
           bbox?: Json | null
           confidence?: number | null
           created_at?: string
@@ -88,6 +90,7 @@ export type Database = {
           value?: string | null
         }
         Update: {
+          acro_field_name?: string | null
           bbox?: Json | null
           confidence?: number | null
           created_at?: string
