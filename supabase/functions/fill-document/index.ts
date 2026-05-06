@@ -215,146 +215,141 @@ serve(async (req) => {
     } catch (_) { /* no form present */ }
 
     let filled = acroFilled;
-    let method: "acroform" | "overlay" | "summary" = acroFilled > 0 ? "acroform" : "overlay";
+    let method: "acroform" | "widget_overlay" | "summary" = acroFilled > 0 ? "acroform" : "summary";
 
-    // Build a label->value map from detected fields if available, else fall back to keys provided.
+    // Build a label->value map from detected fields if available.
     const summaryEntries: Array<{ label: string; value: string }> = [];
 
     if (acroFilled === 0) {
+      // ------------------------------------------------------------------
+      // No AcroForm fields were filled. Two sub-cases:
+      //  1. PDF HAS widgets but setText failed → use widget rects to overlay.
+      //  2. Flat PDF (no widgets) → produce a summary page.
+      // ------------------------------------------------------------------
       const fieldsByName = new Map<string, any>();
-      const fieldsById = new Map<string, any>();
-      for (const f of fields ?? []) {
-        fieldsByName.set(f.field_name, f);
-        fieldsById.set(f.id, f);
-      }
+      for (const f of fields ?? []) fieldsByName.set(f.field_name, f);
 
-      let overlayDrawn = 0;
-      const usedKeys = new Set<string>();
-
-      for (const f of fields ?? []) {
-        const value = field_values[f.field_name] ?? field_values[f.id];
-        if (value == null || value === "") continue;
-        usedKeys.add(f.field_name);
-        usedKeys.add(f.id);
-        summaryEntries.push({ label: f.field_name, value: String(value) });
-
-        const bbox = f.bbox as { x: number; y: number; w: number; h: number } | null;
-        if (!bbox) continue;
-        const pageIndex = Math.max(0, (f.page_number ?? 1) - 1);
-        const page = pages[pageIndex];
-        if (!page) continue;
-        const { width: pw, height: ph } = page.getSize();
-        // bbox values are PERCENTAGES (0-100) of the page. Normalize defensively
-        // in case a caller already provided 0-1 ratios.
-        const toPct = (v: number) => (Math.abs(v) <= 1 ? v * 100 : v);
-        const bxPct = toPct(bbox.x);
-        const byPct = toPct(bbox.y);
-        const bwPct = toPct(bbox.w);
-        const bhPct = toPct(bbox.h);
-        const boxWidthPx = (bwPct / 100) * pw;
-        const boxHeightPx = (bhPct / 100) * ph;
-        // Sanity check: ignore fields whose detected height is implausibly large
-        // (likely a bad detection covering more than 10% of the page height).
-        if (boxHeightPx > ph * 0.1) {
-          console.warn("[fill-document] skipping field with oversized bbox", {
-            field: f.field_name, boxHeightPx, pageHeight: ph,
-          });
-          continue;
-        }
-        const h = boxHeightPx;
-        const fontSize = Math.max(8, Math.min(14, h * 0.7));
-        const yTop = (byPct / 100) * ph;
-        const x = (bxPct / 100) * pw + 2;
-        // Place baseline inside the field rectangle:
-        //   ph - yTop - h            -> bottom edge of field box
-        //   + (h - fontSize) / 2     -> vertically center the text block
-        //   + fontSize * 0.85        -> shift from text-bottom to font baseline (Helvetica)
-        const y = ph - yTop - h + ((h - fontSize) / 2) + fontSize * 0.85;
-        console.log("[fill-document] geometry", {
-          field: f.field_name, byPct, bhPct, yTop, h, fontSize, y,
-        });
-        // Truncate text if it overflows the box width
-        let drawValue = String(value);
-        const maxWidth = Math.max(0, boxWidthPx - 8);
-        if (helv.widthOfTextAtSize(drawValue, fontSize) > maxWidth && maxWidth > 0) {
-          while (drawValue.length > 1 && helv.widthOfTextAtSize(drawValue + "…", fontSize) > maxWidth) {
-            drawValue = drawValue.slice(0, -1);
+      // Try widget-rect overlay using pdf-lib's exact rectangles.
+      let widgetDrawn = 0;
+      try {
+        const form = pdf.getForm();
+        const formFields = form.getFields();
+        for (const ff of formFields) {
+          const name = ff.getName();
+          const f = (fields ?? []).find((x: any) => x.acro_field_name === name) ??
+                    (fields ?? []).find((x: any) => x.field_name === name);
+          const value = field_values[f?.id] ?? field_values[name] ?? field_values[f?.field_name];
+          if (value == null || value === "") continue;
+          const widgets = (ff as any).acroField.getWidgets() ?? [];
+          for (const w of widgets) {
+            let rect: { x: number; y: number; width: number; height: number } | null = null;
+            try { rect = w.getRectangle(); } catch (_) {}
+            if (!rect) continue;
+            // Determine page index from widget /P reference.
+            let pageIndex = 0;
+            try {
+              const pageRef = w.P() ?? w.dict?.get?.("P");
+              if (pageRef) {
+                const idx = pages.findIndex((p) => p.ref === pageRef);
+                if (idx >= 0) pageIndex = idx;
+              }
+            } catch (_) {}
+            const page = pages[pageIndex];
+            if (!page) continue;
+            const fontSize = Math.max(8, Math.min(12, rect.height * 0.7));
+            // pdf-lib uses bottom-left origin — no flipping needed.
+            const x = rect.x + 2;
+            const y = rect.y + (rect.height - fontSize) / 2 + fontSize * 0.15;
+            let drawValue = String(value);
+            const maxWidth = Math.max(0, rect.width - 4);
+            if (helv.widthOfTextAtSize(drawValue, fontSize) > maxWidth && maxWidth > 0) {
+              while (drawValue.length > 1 && helv.widthOfTextAtSize(drawValue + "…", fontSize) > maxWidth) {
+                drawValue = drawValue.slice(0, -1);
+              }
+              drawValue += "…";
+            }
+            page.drawText(drawValue, { x, y, size: fontSize, font: helv, color: rgb(0, 0, 0) });
+            widgetDrawn++;
+            console.log("[fill-document] widget overlay", { name, pageIndex, x, y, fontSize });
           }
-          drawValue = drawValue + "…";
+          summaryEntries.push({ label: f?.field_name ?? name, value: String(value) });
         }
-        console.log("[fill-document] overlay draw", {
-          field: f.field_name, page: pageIndex + 1, x, y, fontSize, boxWidthPx, boxHeightPx, value: drawValue,
-        });
-        page.drawText(drawValue, {
-          x,
-          y,
-          size: fontSize,
-          font: helv,
-          color: rgb(0, 0, 0),
-        });
-        overlayDrawn++;
+      } catch (e) {
+        console.warn("[fill-document] widget overlay failed:", (e as Error).message);
       }
 
-      // Include any extra values the client sent that didn't map to a detected field
-      for (const [k, v] of Object.entries(field_values)) {
-        if (v == null || v === "") continue;
-        if (usedKeys.has(k)) continue;
-        summaryEntries.push({ label: k, value: String(v) });
-      }
+      if (widgetDrawn > 0) {
+        method = "widget_overlay";
+        filled = widgetDrawn;
+      } else {
+        // No widgets available → flat PDF. Build summary entries from detected fields + extras.
+        summaryEntries.length = 0;
+        const usedKeys = new Set<string>();
+        for (const f of fields ?? []) {
+          const value = field_values[f.field_name] ?? field_values[f.id];
+          if (value == null || value === "") continue;
+          usedKeys.add(f.field_name);
+          usedKeys.add(f.id);
+          summaryEntries.push({ label: f.field_name, value: String(value) });
+        }
+        for (const [k, v] of Object.entries(field_values)) {
+          if (v == null || v === "") continue;
+          if (usedKeys.has(k)) continue;
+          summaryEntries.push({ label: k, value: String(v) });
+        }
 
-      // If nothing was drawn on the original pages, append a summary page so values are visible.
-      if (overlayDrawn === 0 && summaryEntries.length > 0) {
-        const lastPage = pages[pages.length - 1];
-        const size = lastPage ? lastPage.getSize() : { width: 595, height: 842 };
-        const summary = pdf.addPage([size.width, size.height]);
-        const margin = 48;
-        let cursorY = size.height - margin;
-        const titleSize = 18;
-        const labelSize = 11;
-        const valueSize = 12;
-        const lineGap = 8;
+        if (summaryEntries.length > 0) {
+          const lastPage = pages[pages.length - 1];
+          const size = lastPage ? lastPage.getSize() : { width: 595, height: 842 };
+          const summary = pdf.addPage([size.width, size.height]);
+          const margin = 48;
+          let cursorY = size.height - margin;
+          const titleSize = 18;
+          const labelSize = 11;
+          const valueSize = 12;
+          const lineGap = 8;
 
-        summary.drawText("Filled fields", {
-          x: margin, y: cursorY, size: titleSize, font: helv, color: rgb(0, 0, 0),
-        });
-        cursorY -= titleSize + 16;
-
-        const maxWidth = size.width - margin * 2;
-        const wrap = (text: string, font: any, sz: number): string[] => {
-          const words = text.split(/\s+/);
-          const lines: string[] = [];
-          let cur = "";
-          for (const w of words) {
-            const tryLine = cur ? cur + " " + w : w;
-            if (font.widthOfTextAtSize(tryLine, sz) > maxWidth && cur) {
-              lines.push(cur);
-              cur = w;
-            } else cur = tryLine;
-          }
-          if (cur) lines.push(cur);
-          return lines;
-        };
-
-        for (const entry of summaryEntries) {
-          if (cursorY < margin + 40) break;
-          summary.drawText(entry.label, {
-            x: margin, y: cursorY, size: labelSize, font: helv, color: rgb(0.4, 0.4, 0.4),
+          summary.drawText("Filled fields", {
+            x: margin, y: cursorY, size: titleSize, font: helv, color: rgb(0, 0, 0),
           });
-          cursorY -= labelSize + 4;
-          const lines = wrap(entry.value, helv, valueSize);
-          for (const line of lines) {
-            if (cursorY < margin) break;
-            summary.drawText(line, {
-              x: margin, y: cursorY, size: valueSize, font: helv, color: rgb(0, 0, 0),
+          cursorY -= titleSize + 16;
+
+          const maxWidth = size.width - margin * 2;
+          const wrap = (text: string, font: any, sz: number): string[] => {
+            const words = text.split(/\s+/);
+            const lines: string[] = [];
+            let cur = "";
+            for (const w of words) {
+              const tryLine = cur ? cur + " " + w : w;
+              if (font.widthOfTextAtSize(tryLine, sz) > maxWidth && cur) {
+                lines.push(cur);
+                cur = w;
+              } else cur = tryLine;
+            }
+            if (cur) lines.push(cur);
+            return lines;
+          };
+
+          for (const entry of summaryEntries) {
+            if (cursorY < margin + 40) break;
+            summary.drawText(entry.label, {
+              x: margin, y: cursorY, size: labelSize, font: helv, color: rgb(0.4, 0.4, 0.4),
             });
-            cursorY -= valueSize + 2;
+            cursorY -= labelSize + 4;
+            const lines = wrap(entry.value, helv, valueSize);
+            for (const line of lines) {
+              if (cursorY < margin) break;
+              summary.drawText(line, {
+                x: margin, y: cursorY, size: valueSize, font: helv, color: rgb(0, 0, 0),
+              });
+              cursorY -= valueSize + 2;
+            }
+            cursorY -= lineGap;
           }
-          cursorY -= lineGap;
+          method = "summary";
+          filled = summaryEntries.length;
         }
-        method = "summary";
       }
-
-      filled += summaryEntries.length;
     }
 
     console.log("[fill-document]", {
