@@ -1032,19 +1032,58 @@ function ExportStep({
       toast.info("Connect Google Drive in Settings → Connectors first.");
       return;
     }
+    const pathToSend = filePath || doc.file_path;
+    console.log("[Upload] saveToDrive sending", {
+      filePath,
+      fallback_doc_file_path: doc.file_path,
+      pathToSend,
+      name: doc.name,
+      signed,
+    });
+    if (!pathToSend) {
+      toast.error("No file available to upload yet.");
+      return;
+    }
     setUploadingDrive(true);
     try {
       const name = signed ? `signed-${doc.name}` : doc.name;
       const { data, error } = await supabase.functions.invoke("drive-upload", {
-        body: { document_path: filePath, name },
+        body: { document_path: pathToSend, name },
       });
-      if (error) throw error;
-      if ((data as any)?.error) throw new Error(typeof (data as any).error === "string" ? (data as any).error : "Upload failed");
+
+      // Try to surface the real error body when supabase wraps a non-2xx
+      if (error) {
+        let detail = error.message;
+        try {
+          const ctx: any = (error as any).context;
+          if (ctx && typeof ctx.text === "function") {
+            const body = await ctx.text();
+            console.error("[Upload] drive-upload error body:", body);
+            try {
+              const parsed = JSON.parse(body);
+              detail = parsed.error || parsed.message || body || detail;
+            } catch {
+              detail = body || detail;
+            }
+          }
+        } catch (parseErr) {
+          console.error("[Upload] failed to read drive-upload error context", parseErr);
+        }
+        throw new Error(detail);
+      }
+
+      if ((data as any)?.error) {
+        throw new Error(
+          typeof (data as any).error === "string" ? (data as any).error : "Upload failed",
+        );
+      }
+
       const link = (data as any)?.file?.webViewLink;
       toast.success("Saved to Google Drive", {
         action: link ? { label: "Open", onClick: () => window.open(link, "_blank") } : undefined,
       });
     } catch (e: any) {
+      console.error("[Upload] saveToDrive failed", e);
       toast.error(e?.message ?? "Failed to save to Drive");
     } finally {
       setUploadingDrive(false);
