@@ -38,7 +38,7 @@ Deno.serve(async (req) => {
     if (proGate) return proGate;
 
     const body = await req.json();
-    const { document_id, signer_name, signer_email, message, app_url } = body ?? {};
+    const { document_id, signer_name, signer_email, message } = body ?? {};
     if (!document_id || !signer_name || !signer_email) {
       return new Response(JSON.stringify({ error: "Missing fields" }), {
         status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
