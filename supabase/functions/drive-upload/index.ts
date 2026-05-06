@@ -67,7 +67,7 @@ Deno.serve(async (req) => {
     }
 
     // Download from Supabase storage
-    const { data: blob, error: dlErr } = await supa.storage.from("documents").download(document_path);
+    const { data: blob, error: dlErr } = await admin.storage.from("documents").download(document_path);
     if (dlErr || !blob) {
       console.error("[drive-upload] storage download failed", { document_path, dlErr });
       return j({ error: `File not found in storage: ${document_path}` }, 404);
