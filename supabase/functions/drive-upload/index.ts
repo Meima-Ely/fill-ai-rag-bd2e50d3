@@ -17,6 +17,12 @@ Deno.serve(async (req) => {
     });
     const { data: claims } = await supa.auth.getClaims(auth.replace("Bearer ", ""));
     if (!claims?.claims) return j({ error: "Unauthorized" }, 401);
+    // Service-role client for storage reads — filled/* and signed/* paths are
+    // not under the user's folder, so user-scoped RLS would block download.
+    const admin = createClient(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+    );
 
     const { document_path, name = "document.pdf", folder_name = "FillAI" } = await req.json();
     console.log("[drive-upload] start", { document_path, name, folder_name });
