@@ -102,13 +102,22 @@ serve(async (req) => {
     }
     const base64 = btoa(binary);
 
-    // ----- Read authoritative AcroForm field names from the PDF -----
-    // We map type names from pdf-lib to our semantic field_type enum.
-    type AcroInfo = { name: string; type: string };
+    // ----- Read authoritative AcroForm field names AND widget rectangles from the PDF -----
+    // Widget rectangles are exact PDF user-space coordinates — far more reliable than
+    // any vision-based bbox from Gemini.
+    type AcroInfo = {
+      name: string;
+      type: string;
+      page_number: number;
+      bbox: { x: number; y: number; w: number; h: number } | null; // percentages 0-100
+    };
     const acroFields: AcroInfo[] = [];
+    let pdfPageCount = 1;
     if (doc.mime_type === "application/pdf") {
       try {
         const pdfDoc = await PDFDocument.load(bytes, { ignoreEncryption: true });
+        const pages = pdfDoc.getPages();
+        pdfPageCount = pages.length;
         const form = pdfDoc.getForm();
         for (const f of form.getFields()) {
           const ctor = f.constructor.name;
@@ -116,15 +125,88 @@ serve(async (req) => {
           if (ctor === "PDFCheckBox") semantic = "checkbox";
           else if (ctor === "PDFDropdown" || ctor === "PDFOptionList" || ctor === "PDFRadioGroup") semantic = "select";
           else if (ctor === "PDFSignature") semantic = "signature";
-          acroFields.push({ name: f.getName(), type: semantic });
+
+          // Each field can have multiple widget annotations (one per page placement).
+          // We emit one entry per widget so each visible box is filled.
+          let widgets: any[] = [];
+          try { widgets = (f as any).acroField.getWidgets() ?? []; } catch (_) {}
+          if (widgets.length === 0) {
+            acroFields.push({ name: f.getName(), type: semantic, page_number: 1, bbox: null });
+            continue;
+          }
+          for (const w of widgets) {
+            // Find which page this widget is on.
+            let pageIndex = 0;
+            try {
+              const pageRef = w.P() ?? w.dict?.get?.("P");
+              if (pageRef) {
+                const idx = pages.findIndex((p) => p.ref === pageRef);
+                if (idx >= 0) pageIndex = idx;
+              }
+            } catch (_) {}
+            const page = pages[pageIndex];
+            const { width: pw, height: ph } = page.getSize();
+            let rect: { x: number; y: number; width: number; height: number } | null = null;
+            try { rect = w.getRectangle(); } catch (_) {}
+            let bbox: AcroInfo["bbox"] = null;
+            if (rect) {
+              // pdf-lib origin is bottom-left; our schema stores top-left percentages.
+              const xPct = (rect.x / pw) * 100;
+              const yTopPct = ((ph - rect.y - rect.height) / ph) * 100;
+              const wPct = (rect.width / pw) * 100;
+              const hPct = (rect.height / ph) * 100;
+              bbox = { x: xPct, y: yTopPct, w: wPct, h: hPct };
+            }
+            acroFields.push({
+              name: f.getName(),
+              type: semantic,
+              page_number: pageIndex + 1,
+              bbox,
+            });
+          }
         }
       } catch (e) {
         console.warn("[analyze-document] pdf-lib could not read AcroForm:", (e as Error).message);
       }
     }
-    console.log("[analyze-document] acro fields:", acroFields.map((a) => a.name));
+    console.log("[analyze-document] acro fields with rects:", acroFields);
 
-    // Call Lovable AI gateway with tool calling for structured output
+    // -----------------------------------------------------------------------------
+    // FAST PATH: PDF has AcroForm widgets → skip Gemini entirely.
+    // Widget rectangles ARE the ground truth. We just persist them.
+    // -----------------------------------------------------------------------------
+    if (acroFields.length > 0) {
+      const rows = acroFields.map((a) => ({
+        document_id,
+        user_id: userId,
+        field_name: a.name,
+        acro_field_name: a.name,
+        field_type: a.type,
+        page_number: a.page_number,
+        confidence: 1,
+        required: false,
+        bbox: a.bbox,
+      }));
+      await supabase.from("document_fields").insert(rows);
+      await supabase
+        .from("documents")
+        .update({
+          status: "ready",
+          pages: pdfPageCount,
+          fields_total: rows.length,
+          fields_filled: 0,
+        })
+        .eq("id", document_id);
+      return new Response(
+        JSON.stringify({ success: true, pages: pdfPageCount, fields_count: rows.length, source: "acroform" }),
+        { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
+
+    // -----------------------------------------------------------------------------
+    // FALLBACK: flat PDF (no widgets) → Gemini vision detection.
+    // bbox here is informational only; fill-document will route these to a summary page.
+    // -----------------------------------------------------------------------------
     const aiResp = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
       method: "POST",
       headers: {
@@ -137,21 +219,13 @@ serve(async (req) => {
           {
             role: "system",
             content:
-              "You are analyzing a PDF form. For EACH fillable field you detect:\n\nCRITICAL RULE: The bbox coordinates must point to the INPUT AREA ONLY (the blank space, white box, or underline where the user writes their answer).\nNEVER include the label (like 'Name:', 'Email:', 'Prénom:') in the bbox coordinates.\n\nThe input area is usually:\n- To the RIGHT of the label\n- Below the label\n- A blank white rectangle or underline\n\nThis rule applies to ALL PDF types:\n- Forms with boxes\n- Forms with underlines\n- Scanned documents\n- Any language (French, English, Arabic...)\n\nReturn bbox as exact percentages 0-100:\n  x = left edge of blank input area\n  y = top edge of blank input area\n  w = width of blank input area only\n  h = height of blank input area only\nBe extremely precise - 1% error = visible misalignment.\n\nReturn only fields the user must fill (no static text). Provide a human-readable `field_name` (the label visible near the field). If the user message lists exact AcroForm internal names, return EXACTLY one entry per name and copy it verbatim into `acro_field_name` (do not invent, rename, translate or omit any). Otherwise set `acro_field_name` to null. Estimate confidence between 0 and 1.",
+              "You are analyzing a flat (non-interactive) PDF form. Detect every fillable field a user would complete. For each field provide a human-readable label and a rough bbox (percentages 0-100). Return only fields the user must fill — no static text. Set acro_field_name to null for every field.",
           },
           {
             role: "user",
             content: [
-              {
-                type: "text",
-                text: acroFields.length > 0
-                  ? `Document: ${doc.name}\n\nThis PDF has the following AcroForm fields (internal name → type). Return EXACTLY one entry per name, copy the internal name verbatim into acro_field_name, and locate each field's bbox visually:\n${acroFields.map((a) => `- ${a.name} (${a.type})`).join("\n")}`
-                  : `Detect all fillable fields in this document: ${doc.name}. Set acro_field_name to null for every field.`,
-              },
-              {
-                type: "image_url",
-                image_url: { url: `data:${doc.mime_type};base64,${base64}` },
-              },
+              { type: "text", text: `Detect all fillable fields in this document: ${doc.name}.` },
+              { type: "image_url", image_url: { url: `data:${doc.mime_type};base64,${base64}` } },
             ],
           },
         ],
@@ -164,17 +238,14 @@ serve(async (req) => {
               parameters: {
                 type: "object",
                 properties: {
-                  pages: { type: "integer", description: "Total pages in the document" },
+                  pages: { type: "integer" },
                   fields: {
                     type: "array",
                     items: {
                       type: "object",
                       properties: {
                         field_name: { type: "string" },
-                        acro_field_name: {
-                          type: ["string", "null"],
-                          description: "Exact internal AcroForm name from the provided list, or null if the PDF has no AcroForm fields.",
-                        },
+                        acro_field_name: { type: ["string", "null"] },
                         field_type: {
                           type: "string",
                           enum: ["text","email","phone","date","number","currency","checkbox","signature","select"],
@@ -239,41 +310,14 @@ serve(async (req) => {
     const toolCall = aiJson.choices?.[0]?.message?.tool_calls?.[0];
     const args = toolCall ? JSON.parse(toolCall.function.arguments) : { pages: 1, fields: [] };
     const fields = args.fields ?? [];
-    const pages = args.pages ?? 1;
+    const pages = args.pages ?? pdfPageCount;
 
-    // Build a set of valid AcroForm names so we never persist hallucinated ones.
-    const acroNameSet = new Set(acroFields.map((a) => a.name));
-
-    // Ensure every AcroForm field is present in the output, even if Gemini missed one.
-    const seenAcro = new Set<string>();
-    const finalFields: any[] = [];
-    for (const f of fields) {
-      const acro = typeof f.acro_field_name === "string" && acroNameSet.has(f.acro_field_name)
-        ? f.acro_field_name
-        : null;
-      if (acro) seenAcro.add(acro);
-      finalFields.push({ ...f, acro_field_name: acro });
-    }
-    for (const a of acroFields) {
-      if (!seenAcro.has(a.name)) {
-        finalFields.push({
-          field_name: a.name,
-          acro_field_name: a.name,
-          field_type: a.type,
-          page_number: 1,
-          confidence: 0.5,
-          required: false,
-          bbox: null,
-        });
-      }
-    }
-
-    if (finalFields.length > 0) {
-      const rows = finalFields.map((f: any) => ({
+    if (fields.length > 0) {
+      const rows = fields.map((f: any) => ({
         document_id,
         user_id: userId,
         field_name: f.field_name,
-        acro_field_name: f.acro_field_name ?? null,
+        acro_field_name: null,
         field_type: f.field_type,
         page_number: f.page_number ?? 1,
         confidence: f.confidence ?? null,
@@ -290,15 +334,15 @@ serve(async (req) => {
       .update({
         status: "ready",
         pages,
-        fields_total: finalFields.length,
+        fields_total: fields.length,
         fields_filled: 0,
       })
       .eq("id", document_id);
 
-    return new Response(JSON.stringify({ success: true, pages, fields_count: finalFields.length }), {
-      status: 200,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
+    return new Response(
+      JSON.stringify({ success: true, pages, fields_count: fields.length, source: "vision" }),
+      { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+    );
   } catch (e) {
     console.error("analyze-document error:", e);
     return new Response(
