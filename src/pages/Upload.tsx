@@ -324,6 +324,7 @@ export default function Upload() {
       // Bust any cache so the preview reflects the new file
       const bust = data.filled_url.includes("?") ? "&" : "?";
       setPreviewUrl(`${data.filled_url}${bust}t=${Date.now()}`);
+      if (data.file_path) setFilledPath(data.file_path);
       setDoc((current) =>
         current
           ? {
