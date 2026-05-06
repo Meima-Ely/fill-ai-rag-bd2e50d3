@@ -253,12 +253,10 @@ serve(async (req) => {
         const boxWidthPx = bw * pw;
         const boxHeightPx = bh * ph;
         const fontSize = Math.max(8, Math.min(12, boxHeightPx * 0.5));
-        // Horizontal: small inset from box left edge
+        // Place text EXACTLY at the center of the detected bbox.
+        // PDF y-axis goes up from bottom; bbox.y is from top in percentage.
         const x = (bx * pw) + 4;
-        // Vertical: center text vertically inside the box (PDF y-axis goes up from bottom)
-        const boxTopY = ph - (by * ph);
-        const boxCenterY = boxTopY - (boxHeightPx / 2);
-        const y = boxCenterY - (fontSize / 2) + (fontSize * 0.2); // baseline adjust
+        const y = ph - (by * ph) - (boxHeightPx / 2) + (fontSize / 2);
         // Truncate text if it overflows the box width
         let drawValue = String(value);
         const maxWidth = Math.max(0, boxWidthPx - 8);
