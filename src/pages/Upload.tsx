@@ -115,6 +115,7 @@ export default function Upload() {
   const [pendingSignature, setPendingSignature] = useState<string | null>(null);
   const [signedUrl, setSignedUrl] = useState<string | null>(null);
   const [signedPath, setSignedPath] = useState<string | null>(null);
+  const [filledPath, setFilledPath] = useState<string | null>(null);
 
   const onDrop = useCallback(
     async (accepted: File[], rejected: any[]) => {
