@@ -7,6 +7,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import AppLayout from "@/components/AppLayout";
 import Dashboard from "./pages/Dashboard";
 import Upload from "./pages/Upload";
+import Create from "./pages/Create";
 import Documents from "./pages/Documents";
 import Rag from "./pages/Rag";
 import Workspace from "./pages/Workspace";
