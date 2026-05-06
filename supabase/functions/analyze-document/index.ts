@@ -102,13 +102,22 @@ serve(async (req) => {
     }
     const base64 = btoa(binary);
 
-    // ----- Read authoritative AcroForm field names from the PDF -----
-    // We map type names from pdf-lib to our semantic field_type enum.
-    type AcroInfo = { name: string; type: string };
+    // ----- Read authoritative AcroForm field names AND widget rectangles from the PDF -----
+    // Widget rectangles are exact PDF user-space coordinates — far more reliable than
+    // any vision-based bbox from Gemini.
+    type AcroInfo = {
+      name: string;
+      type: string;
+      page_number: number;
+      bbox: { x: number; y: number; w: number; h: number } | null; // percentages 0-100
+    };
     const acroFields: AcroInfo[] = [];
+    let pdfPageCount = 1;
     if (doc.mime_type === "application/pdf") {
       try {
         const pdfDoc = await PDFDocument.load(bytes, { ignoreEncryption: true });
+        const pages = pdfDoc.getPages();
+        pdfPageCount = pages.length;
         const form = pdfDoc.getForm();
         for (const f of form.getFields()) {
           const ctor = f.constructor.name;
@@ -116,13 +125,51 @@ serve(async (req) => {
           if (ctor === "PDFCheckBox") semantic = "checkbox";
           else if (ctor === "PDFDropdown" || ctor === "PDFOptionList" || ctor === "PDFRadioGroup") semantic = "select";
           else if (ctor === "PDFSignature") semantic = "signature";
-          acroFields.push({ name: f.getName(), type: semantic });
+
+          // Each field can have multiple widget annotations (one per page placement).
+          // We emit one entry per widget so each visible box is filled.
+          let widgets: any[] = [];
+          try { widgets = (f as any).acroField.getWidgets() ?? []; } catch (_) {}
+          if (widgets.length === 0) {
+            acroFields.push({ name: f.getName(), type: semantic, page_number: 1, bbox: null });
+            continue;
+          }
+          for (const w of widgets) {
+            // Find which page this widget is on.
+            let pageIndex = 0;
+            try {
+              const pageRef = w.P() ?? w.dict?.get?.("P");
+              if (pageRef) {
+                const idx = pages.findIndex((p) => p.ref === pageRef);
+                if (idx >= 0) pageIndex = idx;
+              }
+            } catch (_) {}
+            const page = pages[pageIndex];
+            const { width: pw, height: ph } = page.getSize();
+            let rect: { x: number; y: number; width: number; height: number } | null = null;
+            try { rect = w.getRectangle(); } catch (_) {}
+            let bbox: AcroInfo["bbox"] = null;
+            if (rect) {
+              // pdf-lib origin is bottom-left; our schema stores top-left percentages.
+              const xPct = (rect.x / pw) * 100;
+              const yTopPct = ((ph - rect.y - rect.height) / ph) * 100;
+              const wPct = (rect.width / pw) * 100;
+              const hPct = (rect.height / ph) * 100;
+              bbox = { x: xPct, y: yTopPct, w: wPct, h: hPct };
+            }
+            acroFields.push({
+              name: f.getName(),
+              type: semantic,
+              page_number: pageIndex + 1,
+              bbox,
+            });
+          }
         }
       } catch (e) {
         console.warn("[analyze-document] pdf-lib could not read AcroForm:", (e as Error).message);
       }
     }
-    console.log("[analyze-document] acro fields:", acroFields.map((a) => a.name));
+    console.log("[analyze-document] acro fields with rects:", acroFields);
 
     // Call Lovable AI gateway with tool calling for structured output
     const aiResp = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
