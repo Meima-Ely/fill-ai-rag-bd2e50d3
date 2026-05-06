@@ -24,6 +24,7 @@ import ResetPassword from "./pages/ResetPassword";
 import McpDocs from "./pages/McpDocs";
 import CheckoutReturn from "./pages/CheckoutReturn";
 import Pricing from "./pages/Pricing";
+import Unsubscribe from "./pages/Unsubscribe";
 import { PaymentTestModeBanner } from "./components/PaymentTestModeBanner";
 
 const queryClient = new QueryClient();
@@ -42,6 +43,7 @@ const App = () => (
           <Route path="/auth" element={<Auth />} />
           <Route path="/reset-password" element={<ResetPassword />} />
           <Route path="/sign/:token" element={<Sign />} />
+          <Route path="/unsubscribe" element={<Unsubscribe />} />
           <Route path="/invite/:token" element={<Invite />} />
           <Route path="/docs/api" element={<ApiDocs />} />
           <Route path="/docs/mcp" element={<McpDocs />} />
