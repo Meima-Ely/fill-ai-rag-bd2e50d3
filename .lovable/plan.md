@@ -1,70 +1,71 @@
-## Problem
+# Fix `drive-upload` silent failure
 
-Gemini's bbox coordinates are visually estimated and consistently off by ~1 row, even after multiple geometry corrections. Vision-based detection will never give pixel-precise text placement.
+## Root cause
 
-## New approach: read positions directly from the PDF
+The `drive-upload` Edge Function builds a multipart/related body using **base64-encoded** PDF bytes with a `Content-Transfer-Encoding: base64` header:
 
-Instead of trusting Gemini for *where* to draw, use it only for *what* the field is. Read the actual coordinates from the PDF structure with `pdf-lib`.
-
-### Two PDF categories
-
-1. **AcroForm PDFs** (interactive forms — most government / admin / HR templates)
-   - Already have widget annotations with exact `/Rect` coordinates in PDF user-space.
-   - `pdf-lib` exposes them via `field.acroField.getWidgets()[i].getRectangle()` → `{ x, y, width, height }` in real PDF points.
-   - Today we only call `setText()` and let pdf-lib render. We will additionally use these rects as the **authoritative bbox** for any overlay path (e.g. when flattening fails or when Gemini-detected fields need to be merged with real widgets).
-
-2. **Flat PDFs** (scanned, exported-from-Word, no widgets)
-   - No widgets exist → pdf-lib has nothing to read.
-   - Gemini bbox is the only signal, and it is unreliable.
-   - For these we stop pretending to overlay precisely. We render a clean **"Filled values" companion page** (already partially implemented as the `summary` method) and mark the document as `method: "summary"`.
-
-## Plan
-
-### 1. `analyze-document` — prefer real widgets over Gemini
-
-- Open the PDF with `pdf-lib`. If `form.getFields().length > 0`:
-  - For each field, read `widget.getRectangle()` and the page index (from widget's `P` ref).
-  - Convert to percentage bbox (`x / pageWidth * 100`, etc.) so the existing schema stays the same.
-  - Store `acro_field_name`, `bbox` (from widget, not Gemini), and field type from pdf-lib.
-  - Use Gemini only to produce a **human label** for each acro field name (which is often cryptic like `Text1`).
-- If no AcroForm fields exist, fall back to the current Gemini detection (only path where vision is needed).
-
-### 2. `fill-document` — three-tier strategy
-
-Tier A — **AcroForm path (unchanged, preferred)**
-Already works. `form.getTextField(name).setText(value)` then `form.flatten()`. No coordinates needed.
-
-Tier B — **Widget-rect overlay (new fallback)**
-Used only when AcroForm `setText` fails for a field (rare: malformed widget, unsupported type) but the widget rect is still known. Draw text using the widget rectangle from pdf-lib — not Gemini bbox — with simple baseline math:
 ```ts
-const { x, y, width, height } = widget.getRectangle(); // PDF points, origin bottom-left
-const fontSize = Math.min(height * 0.7, 12);
-page.drawText(value, { x: x + 2, y: y + (height - fontSize) / 2 + 1, size: fontSize, font: helv });
+const b64 = b64Encode(bytes);
+const body =
+  `--${boundary}\r\nContent-Type: application/json...\r\n\r\n${meta}\r\n` +
+  `--${boundary}\r\nContent-Type: application/pdf\r\nContent-Transfer-Encoding: base64\r\n\r\n${b64}\r\n--${boundary}--`;
 ```
-No percentage conversion, no `ph - yTop` flipping — pdf-lib already uses bottom-left origin.
 
-Tier C — **Summary page (flat PDFs)**
-For PDFs with no widgets, stop drawing on the original pages entirely. Append the existing summary page listing `label: value`. Honest and readable, vs. wrong-position overlays.
+Google Drive's `upload/drive/v3/files?uploadType=multipart` endpoint **does not honor `Content-Transfer-Encoding: base64`** — it treats the base64 string as the literal file body. The request returns HTTP 200 with a valid `file.id`, so the function reports success, but the resulting Drive file contains base64 text (or is rejected/orphaned), not the PDF. That's why the toast shows "Saved to Google Drive" but nothing usable appears.
 
-### 3. Remove the Gemini-bbox overlay code path
+A second issue: the function never logs anything. The recent edge logs for `drive-upload` show only boot/shutdown — we have no visibility into what Drive actually returns.
 
-Delete the `ph - yTop - h + ((h - fontSize) / 2) + fontSize * 0.85` block and all percentage conversion in `fill-document`. It is the source of every alignment bug we have chased.
+## Fix
 
-### 4. Update `Field.bbox` semantics in DB
+Edit `supabase/functions/drive-upload/index.ts`:
 
-`bbox` becomes "informational only" for flat PDFs (used by the editor UI to draw highlight rectangles). It is no longer used for fill placement.
+1. **Build the multipart body as raw binary** by concatenating `Uint8Array` chunks (header text + raw PDF bytes + closing boundary) instead of a single string with base64. Drop the `Content-Transfer-Encoding: base64` line.
+2. **Log every step**: folder lookup/create result, Drive upload status + response body on failure, and the final file metadata. Use `console.log`/`console.error` with a `[drive-upload]` prefix.
+3. **Treat non-2xx and missing `file.id` as failure** — return `{ error, fallback: true }` with status 502 so the frontend toast surfaces a real error instead of "Saved to Google Drive".
+4. **Verify the gateway path**. Keep `https://connector-gateway.lovable.dev/google_drive/upload/drive/v3/files?uploadType=multipart` (matches the documented gateway pattern), but log the response status to confirm the gateway forwards correctly.
+5. **Sanity-check `document_path`**: log it, and return a clear 404 if `supa.storage.from("documents").download(document_path)` returns no blob (already handled, just add log).
+
+## Technical sketch
+
+```ts
+// Build raw multipart body
+const enc = new TextEncoder();
+const head = enc.encode(
+  `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n` +
+  `--${boundary}\r\nContent-Type: application/pdf\r\n\r\n`
+);
+const tail = enc.encode(`\r\n--${boundary}--`);
+const body = new Uint8Array(head.length + bytes.length + tail.length);
+body.set(head, 0);
+body.set(bytes, head.length);
+body.set(tail, head.length + bytes.length);
+
+const up = await fetch(UPLOAD, {
+  method: "POST",
+  headers: { ...headers, "Content-Type": `multipart/related; boundary=${boundary}` },
+  body,
+});
+const text = await up.text();
+console.log("[drive-upload] drive response", up.status, text.slice(0, 500));
+let file: any;
+try { file = JSON.parse(text); } catch { file = { raw: text }; }
+if (!up.ok || !file?.id) {
+  return j({ error: file?.error?.message || `Drive upload failed (${up.status})`, fallback: true }, 502);
+}
+```
+
+Also add `console.log("[drive-upload] start", { document_path, name, folder_name })` at the top and log the folder id resolved.
+
+## Verification steps
+
+1. Deploy the edge function (automatic).
+2. From the Export step, click **Save to Drive** on a real document.
+3. Check `supabase--edge_function_logs` for `drive-upload` — confirm new `[drive-upload]` lines appear with Drive's actual response.
+4. Open Google Drive → `FillAI` folder → confirm the PDF opens correctly (not base64 text).
+5. If Drive returns an auth error, surface it via the new error path so the frontend shows a real toast.
 
 ## Files to change
 
-- `supabase/functions/analyze-document/index.ts` — widget-first detection
-- `supabase/functions/fill-document/index.ts` — remove Gemini-bbox overlay, add widget-rect overlay tier, keep summary fallback
-- No DB migration needed (schema unchanged)
+- `supabase/functions/drive-upload/index.ts` — multipart fix + logging + strict error handling.
 
-## What this fixes
-
-- AcroForm PDFs: pixel-perfect (already worked, now also robust if flatten fails)
-- Flat PDFs: no more "off by one row" — we stop guessing and produce a clear summary page instead
-
-## What it does *not* do
-
-- It will not magically place text correctly inside scanned/flat PDFs. That genuinely requires either OCR + layout analysis (heavy) or accepting the summary-page approach. We pick the latter.
+No frontend changes needed; `Upload.tsx` already handles `data.error`.
