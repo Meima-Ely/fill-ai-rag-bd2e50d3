@@ -110,7 +110,6 @@ export default function Create() {
       <PageHeader
         title="Create"
         description="Describe what you need. AI generates a fillable PDF you can email for signature."
-        icon={Wand2}
       />
 
       <Card>
