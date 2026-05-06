@@ -973,6 +973,7 @@ function ExportStep({
   doc,
   previewUrl,
   signed,
+  filePath,
   pendingSignature,
   onSign,
   onEmail,
@@ -982,6 +983,7 @@ function ExportStep({
   doc: DocumentRow;
   previewUrl: string | null;
   signed: boolean;
+  filePath: string;
   pendingSignature: string | null;
   onSign: () => void;
   onEmail: () => void;
@@ -989,6 +991,20 @@ function ExportStep({
   onCancelPlacement: () => void;
 }) {
   const [placerKey, setPlacerKey] = useState(0);
+  const [driveConnected, setDriveConnected] = useState<boolean | null>(null);
+  const [uploadingDrive, setUploadingDrive] = useState(false);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const { data } = await supabase.functions.invoke("connector-status", { body: {} });
+        setDriveConnected(!!(data as any)?.env?.google_drive);
+      } catch {
+        setDriveConnected(false);
+      }
+    })();
+  }, []);
+
   async function downloadFinal() {
     const url = previewUrl;
     if (!url) {
@@ -1006,6 +1022,30 @@ function ExportStep({
       URL.revokeObjectURL(obj);
     } catch {
       toast.error("Download failed");
+    }
+  }
+
+  async function saveToDrive() {
+    if (!driveConnected) {
+      toast.info("Connect Google Drive in Settings → Connectors first.");
+      return;
+    }
+    setUploadingDrive(true);
+    try {
+      const name = signed ? `signed-${doc.name}` : doc.name;
+      const { data, error } = await supabase.functions.invoke("drive-upload", {
+        body: { document_path: filePath, name },
+      });
+      if (error) throw error;
+      if ((data as any)?.error) throw new Error(typeof (data as any).error === "string" ? (data as any).error : "Upload failed");
+      const link = (data as any)?.file?.webViewLink;
+      toast.success("Saved to Google Drive", {
+        action: link ? { label: "Open", onClick: () => window.open(link, "_blank") } : undefined,
+      });
+    } catch (e: any) {
+      toast.error(e?.message ?? "Failed to save to Drive");
+    } finally {
+      setUploadingDrive(false);
     }
   }
 
@@ -1035,10 +1075,15 @@ function ExportStep({
             <Button
               variant="outline"
               className="justify-start"
-              onClick={() => toast.info("Connect Google Drive in Settings → Connectors first.")}
+              onClick={saveToDrive}
+              disabled={uploadingDrive || driveConnected === null}
             >
-              <CloudUpload className="mr-2 h-4 w-4" />
-              Save to Drive
+              {uploadingDrive ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              ) : (
+                <CloudUpload className="mr-2 h-4 w-4" />
+              )}
+              {uploadingDrive ? "Uploading…" : "Save to Drive"}
             </Button>
           </div>
         </CardContent>
