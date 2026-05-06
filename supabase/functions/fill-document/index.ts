@@ -266,7 +266,7 @@ serve(async (req) => {
         const yTop = (byPct / 100) * ph;
         const x = (bxPct / 100) * pw + 2;
         // Move text up by one field height (remove bhPct from Y)
-        const y = ph - yTop + (h * 0.2);
+        const y = ph - yTop + (h * 0.5);
         // Truncate text if it overflows the box width
         let drawValue = String(value);
         const maxWidth = Math.max(0, boxWidthPx - 8);
