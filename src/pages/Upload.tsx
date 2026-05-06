@@ -390,7 +390,7 @@ export default function Upload() {
             doc={doc}
             previewUrl={signedUrl ?? previewUrl}
             signed={!!signedUrl}
-            filePath={signedPath ?? doc.file_path}
+            filePath={signedPath ?? filledPath ?? doc.file_path}
             pendingSignature={pendingSignature}
             onSign={() => setSignOpen(true)}
             onEmail={() => setEmailOpen(true)}
