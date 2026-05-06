@@ -85,6 +85,20 @@ serve(async (req) => {
       });
     }
 
+    // Only PDF and images are supported by the analyzer.
+    const SUPPORTED = ["application/pdf", "image/png", "image/jpeg", "image/webp"];
+    if (!SUPPORTED.includes(doc.mime_type)) {
+      const msg = `Unsupported file type: ${doc.mime_type}. Please upload a PDF or image (PNG/JPEG/WebP). Word documents (.docx) are not supported — export as PDF first.`;
+      await supabase
+        .from("documents")
+        .update({ status: "error", error_message: msg })
+        .eq("id", document_id);
+      return new Response(JSON.stringify({ error: msg }), {
+        status: 415,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
     await supabase.from("documents").update({ status: "analyzing" }).eq("id", document_id);
 
     // Download file
