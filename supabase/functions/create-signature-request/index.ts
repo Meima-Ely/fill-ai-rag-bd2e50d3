@@ -104,6 +104,20 @@ Deno.serve(async (req) => {
         throw new Error(`send-transactional-email ${resp.status}: ${respText}`);
       }
       console.log("[create-signature-request] Email enqueued:", respText);
+
+      // Look up the email_send_log row by recipient + template (latest)
+      const { data: logRow } = await supabase
+        .from("email_send_log")
+        .select("id, message_id, status")
+        .eq("recipient_email", signer_email)
+        .eq("template_name", "signature-request")
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (logRow) {
+        emailLogId = logRow.id;
+        console.log(`[create-signature-request] email_send_log id: ${logRow.id} status: ${logRow.status} message_id: ${logRow.message_id}`);
+      }
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       console.error("[create-signature-request] Email send failed:", msg);
@@ -111,7 +125,7 @@ Deno.serve(async (req) => {
     }
 
     return new Response(
-      JSON.stringify({ ok: true, request: req_row, sign_url: signUrl, email_warning: emailWarning }),
+      JSON.stringify({ ok: true, request: req_row, sign_url: signUrl, email_log_id: emailLogId, email_warning: emailWarning }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" } },
     );
   } catch (e) {
