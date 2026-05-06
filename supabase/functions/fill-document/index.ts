@@ -151,6 +151,7 @@ serve(async (req) => {
           already_filled: true,
           filled_url: signed?.signedUrl ?? null,
           file_path: doc.file_path,
+          filled_path: doc.file_path,
           fields_filled: acroTotal,
           fields_total: acroTotal,
           method: "already_filled",
