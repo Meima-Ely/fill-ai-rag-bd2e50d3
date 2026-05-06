@@ -253,12 +253,19 @@ serve(async (req) => {
         const bhPct = toPct(bbox.h);
         const boxWidthPx = (bwPct / 100) * pw;
         const boxHeightPx = (bhPct / 100) * ph;
-        const fontSize = Math.max(8, Math.min(12, boxHeightPx * 0.5));
-        // Place text EXACTLY at the center of the detected bbox.
-        // PDF y-axis goes up from bottom; bbox.y is from top in percentage.
-        const x = (bxPct / 100) * pw + 4;
-        // Place text ON the field line (slightly above baseline) instead of below it.
-        const y = ph - (byPct / 100) * ph - (fontSize * 0.3);
+        // Sanity check: ignore fields whose detected height is implausibly large
+        // (likely a bad detection covering more than 10% of the page height).
+        if (boxHeightPx > ph * 0.1) {
+          console.warn("[fill-document] skipping field with oversized bbox", {
+            field: f.field_name, boxHeightPx, pageHeight: ph,
+          });
+          continue;
+        }
+        const yTop = (byPct / 100) * ph;
+        const h = boxHeightPx;
+        const fontSize = Math.max(8, Math.min(14, h * 0.7));
+        const x = (bxPct / 100) * pw + 2;
+        const y = ph - yTop - h + h * 0.2;
         // Truncate text if it overflows the box width
         let drawValue = String(value);
         const maxWidth = Math.max(0, boxWidthPx - 8);
