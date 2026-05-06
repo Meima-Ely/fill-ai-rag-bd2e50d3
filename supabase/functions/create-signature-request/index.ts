@@ -72,25 +72,36 @@ Deno.serve(async (req) => {
 
     let emailWarning: string | null = null;
     try {
-      const { data: emailResult, error: emailErr } = await supabase.functions.invoke(
-        "send-transactional-email",
-        {
-          body: {
-            templateName: "signature-request",
-            recipientEmail: signer_email,
-            idempotencyKey: `sig-request-${req_row.id}`,
-            templateData: {
-              signerName: signer_name,
-              senderName: user.email ?? "A FillAI user",
-              documentName: doc.name,
-              message: message ?? null,
-              signUrl,
-            },
-          },
+      // Call send-transactional-email directly via fetch so we can read the
+      // actual response body (functions.invoke swallows it on non-2xx).
+      const sendUrl = `${Deno.env.get("SUPABASE_URL")}/functions/v1/send-transactional-email`;
+      const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+      const resp = await fetch(sendUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${serviceKey}`,
+          apikey: serviceKey,
         },
-      );
-      if (emailErr) throw emailErr;
-      console.log("[create-signature-request] Email enqueued:", JSON.stringify(emailResult));
+        body: JSON.stringify({
+          templateName: "signature-request",
+          recipientEmail: signer_email,
+          idempotencyKey: `sig-request-${req_row.id}`,
+          templateData: {
+            signerName: signer_name,
+            senderName: user.email ?? "A FillAI user",
+            documentName: doc.name,
+            message: message ?? null,
+            signUrl,
+          },
+        }),
+      });
+      const respText = await resp.text();
+      if (!resp.ok) {
+        console.error(`[create-signature-request] send-transactional-email ${resp.status}: ${respText}`);
+        throw new Error(`send-transactional-email ${resp.status}: ${respText}`);
+      }
+      console.log("[create-signature-request] Email enqueued:", respText);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       console.error("[create-signature-request] Email send failed:", msg);
