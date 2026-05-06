@@ -48,6 +48,7 @@ const App = () => (
           <Route element={<AppLayout />}>
             <Route path="/dashboard" element={<Dashboard />} />
             <Route path="/upload" element={<Upload />} />
+            <Route path="/create" element={<Create />} />
             <Route path="/documents" element={<Documents />} />
             <Route path="/rag" element={<Rag />} />
             <Route path="/workspace" element={<Workspace />} />
