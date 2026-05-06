@@ -241,12 +241,39 @@ serve(async (req) => {
     const fields = args.fields ?? [];
     const pages = args.pages ?? 1;
 
-    // Persist fields
-    if (fields.length > 0) {
-      const rows = fields.map((f: any) => ({
+    // Build a set of valid AcroForm names so we never persist hallucinated ones.
+    const acroNameSet = new Set(acroFields.map((a) => a.name));
+
+    // Ensure every AcroForm field is present in the output, even if Gemini missed one.
+    const seenAcro = new Set<string>();
+    const finalFields: any[] = [];
+    for (const f of fields) {
+      const acro = typeof f.acro_field_name === "string" && acroNameSet.has(f.acro_field_name)
+        ? f.acro_field_name
+        : null;
+      if (acro) seenAcro.add(acro);
+      finalFields.push({ ...f, acro_field_name: acro });
+    }
+    for (const a of acroFields) {
+      if (!seenAcro.has(a.name)) {
+        finalFields.push({
+          field_name: a.name,
+          acro_field_name: a.name,
+          field_type: a.type,
+          page_number: 1,
+          confidence: 0.5,
+          required: false,
+          bbox: null,
+        });
+      }
+    }
+
+    if (finalFields.length > 0) {
+      const rows = finalFields.map((f: any) => ({
         document_id,
         user_id: userId,
         field_name: f.field_name,
+        acro_field_name: f.acro_field_name ?? null,
         field_type: f.field_type,
         page_number: f.page_number ?? 1,
         confidence: f.confidence ?? null,
