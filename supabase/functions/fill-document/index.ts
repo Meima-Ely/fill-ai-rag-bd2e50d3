@@ -244,9 +244,18 @@ serve(async (req) => {
         const page = pages[pageIndex];
         if (!page) continue;
         const { width: pw, height: ph } = page.getSize();
-        const x = bbox.x * pw;
-        const y = ph - (bbox.y + bbox.h) * ph;
-        const fontSize = Math.max(8, Math.min(14, bbox.h * ph * 0.7));
+        // bbox values are PERCENTAGES (0-100) of the page; normalize to 0-1.
+        const norm = (v: number) => (Math.abs(v) > 1 ? v / 100 : v);
+        const bx = norm(bbox.x);
+        const by = norm(bbox.y);
+        const bw = norm(bbox.w);
+        const bh = norm(bbox.h);
+        const x = bx * pw;
+        const y = ph - (by + bh) * ph;
+        const fontSize = Math.max(8, Math.min(14, bh * ph * 0.7));
+        console.log("[fill-document] overlay draw", {
+          field: f.field_name, page: pageIndex + 1, x, y, fontSize, value,
+        });
         page.drawText(String(value), {
           x: x + 2,
           y: y + 2,

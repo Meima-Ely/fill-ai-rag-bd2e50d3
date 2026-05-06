@@ -77,6 +77,7 @@ interface DocumentRow {
 interface FieldRow {
   id: string;
   field_name: string;
+  acro_field_name: string | null;
   field_type: string;
   page_number: number;
   confidence: number | null;
@@ -276,7 +277,7 @@ export default function Upload() {
       for (const f of dirty) {
         const v = f.value as string;
         fieldValues[f.id] = v;
-        if ((f as any).acro_field_name) fieldValues[(f as any).acro_field_name] = v;
+        if (f.acro_field_name) fieldValues[f.acro_field_name] = v;
         if (f.field_name) fieldValues[f.field_name] = v;
       }
 
