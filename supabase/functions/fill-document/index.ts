@@ -265,7 +265,7 @@ serve(async (req) => {
         const h = boxHeightPx;
         const fontSize = Math.max(8, Math.min(14, h * 0.7));
         const x = (bxPct / 100) * pw + 2;
-        const y = ph - yTop - h + h * 0.2;
+        const y = ph - yTop + h * 0.2;
         // Truncate text if it overflows the box width
         let drawValue = String(value);
         const maxWidth = Math.max(0, boxWidthPx - 8);
