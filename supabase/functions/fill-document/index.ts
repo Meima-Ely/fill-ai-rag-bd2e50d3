@@ -257,7 +257,8 @@ serve(async (req) => {
         // Place text EXACTLY at the center of the detected bbox.
         // PDF y-axis goes up from bottom; bbox.y is from top in percentage.
         const x = (bxPct / 100) * pw + 4;
-        const y = ph - (byPct / 100) * ph - (boxHeightPx / 2) + (fontSize / 2);
+        // Place text ON the field line (slightly above baseline) instead of below it.
+        const y = ph - (byPct / 100) * ph - (fontSize * 0.3);
         // Truncate text if it overflows the box width
         let drawValue = String(value);
         const maxWidth = Math.max(0, boxWidthPx - 8);
