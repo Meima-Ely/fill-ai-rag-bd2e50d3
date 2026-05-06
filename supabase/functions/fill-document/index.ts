@@ -250,15 +250,30 @@ serve(async (req) => {
         const by = norm(bbox.y);
         const bw = norm(bbox.w);
         const bh = norm(bbox.h);
-        const x = bx * pw;
-        const y = ph - (by + bh) * ph;
-        const fontSize = Math.max(8, Math.min(14, bh * ph * 0.7));
+        const boxWidthPx = bw * pw;
+        const boxHeightPx = bh * ph;
+        const fontSize = Math.max(8, Math.min(12, boxHeightPx * 0.5));
+        // Horizontal: small inset from box left edge
+        const x = (bx * pw) + 4;
+        // Vertical: center text vertically inside the box (PDF y-axis goes up from bottom)
+        const boxTopY = ph - (by * ph);
+        const boxCenterY = boxTopY - (boxHeightPx / 2);
+        const y = boxCenterY - (fontSize / 2) + (fontSize * 0.2); // baseline adjust
+        // Truncate text if it overflows the box width
+        let drawValue = String(value);
+        const maxWidth = Math.max(0, boxWidthPx - 8);
+        if (helv.widthOfTextAtSize(drawValue, fontSize) > maxWidth && maxWidth > 0) {
+          while (drawValue.length > 1 && helv.widthOfTextAtSize(drawValue + "…", fontSize) > maxWidth) {
+            drawValue = drawValue.slice(0, -1);
+          }
+          drawValue = drawValue + "…";
+        }
         console.log("[fill-document] overlay draw", {
-          field: f.field_name, page: pageIndex + 1, x, y, fontSize, value,
+          field: f.field_name, page: pageIndex + 1, x, y, fontSize, boxWidthPx, boxHeightPx, value: drawValue,
         });
-        page.drawText(String(value), {
-          x: x + 2,
-          y: y + 2,
+        page.drawText(drawValue, {
+          x,
+          y,
           size: fontSize,
           font: helv,
           color: rgb(0, 0, 0),
