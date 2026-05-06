@@ -270,9 +270,15 @@ export default function Upload() {
         );
       }
 
-      const fieldValues = Object.fromEntries(
-        dirty.map((field) => [field.field_name, field.value as string]),
-      );
+      // Send values keyed by document_fields.id (authoritative), acro_field_name, AND field_name
+      // so the edge function can resolve them via any of those without ambiguity.
+      const fieldValues: Record<string, string> = {};
+      for (const f of dirty) {
+        const v = f.value as string;
+        fieldValues[f.id] = v;
+        if ((f as any).acro_field_name) fieldValues[(f as any).acro_field_name] = v;
+        if (f.field_name) fieldValues[f.field_name] = v;
+      }
 
       console.log("[Upload] generateFilledPreview", {
         document_id: doc.id,
