@@ -388,6 +388,7 @@ serve(async (req) => {
     return json({
       filled_url: signed?.signedUrl ?? null,
       file_path: outPath,
+      filled_path: outPath,
       fields_filled: filled,
       method,
       method_used: method,
