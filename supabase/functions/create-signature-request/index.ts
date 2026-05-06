@@ -5,60 +5,6 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-const GATEWAY_URL = "https://connector-gateway.lovable.dev/resend";
-
-async function sendEmail(to: string, subject: string, html: string) {
-  const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
-  const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
-  if (!LOVABLE_API_KEY || !RESEND_API_KEY) {
-    console.warn("Email skipped: missing Resend credentials");
-    return { skipped: true };
-  }
-  const res = await fetch(`${GATEWAY_URL}/emails`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${LOVABLE_API_KEY}`,
-      "X-Connection-Api-Key": RESEND_API_KEY,
-    },
-    body: JSON.stringify({
-      from: "FillAI <onboarding@resend.dev>",
-      to: [to],
-      subject,
-      html,
-    }),
-  });
-  if (!res.ok) {
-    const txt = await res.text();
-    throw new Error(`Resend failed [${res.status}]: ${txt}`);
-  }
-  return await res.json();
-}
-
-function buildEmail(opts: {
-  signerName: string; senderName: string; documentName: string;
-  message?: string; signUrl: string;
-}) {
-  return `
-  <div style="font-family:'DM Sans',Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#0F1A23;">
-    <div style="text-align:center;margin-bottom:24px;">
-      <div style="display:inline-block;background:#0070e8;color:#fff;font-weight:700;padding:8px 16px;border-radius:8px;">FillAI</div>
-    </div>
-    <h2 style="font-size:20px;margin:0 0 12px;">Hi ${opts.signerName},</h2>
-    <p style="font-size:14px;line-height:1.6;color:#475569;">
-      ${opts.senderName} has requested your signature on
-      <strong>${opts.documentName}</strong>.
-    </p>
-    ${opts.message ? `<blockquote style="border-left:3px solid #0070e8;padding:8px 12px;margin:16px 0;background:#f1f5f9;font-size:13px;color:#334155;">${opts.message}</blockquote>` : ""}
-    <div style="text-align:center;margin:28px 0;">
-      <a href="${opts.signUrl}" style="background:#0070e8;color:#fff;text-decoration:none;padding:12px 24px;border-radius:8px;font-weight:600;display:inline-block;">Review & sign</a>
-    </div>
-    <p style="font-size:12px;color:#94a3b8;text-align:center;">
-      Or paste this link: <br/>
-      <span style="color:#0070e8;">${opts.signUrl}</span>
-    </p>
-  </div>`;
-}
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
