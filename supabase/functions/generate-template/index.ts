@@ -249,7 +249,7 @@ Deno.serve(async (req) => {
       mime_type: "application/pdf",
       size_bytes: bytes.byteLength,
       pages: 1,
-      status: "analyzed",
+      status: "ready",
       fields_total: fieldMeta.length,
       fields_filled: 0,
     });
