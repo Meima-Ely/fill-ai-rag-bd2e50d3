@@ -5,7 +5,6 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   try {
@@ -38,7 +37,7 @@ Deno.serve(async (req) => {
     if (proGate) return proGate;
 
     const body = await req.json();
-    const { document_id, signer_name, signer_email, message, app_url } = body ?? {};
+    const { document_id, signer_name, signer_email, message } = body ?? {};
     if (!document_id || !signer_name || !signer_email) {
       return new Response(JSON.stringify({ error: "Missing fields" }), {
         status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -65,15 +64,8 @@ Deno.serve(async (req) => {
       .select().single();
     if (insErr) throw insErr;
 
-    const PUBLIC_APP_URL = "https://preview--fill-ai-rag.lovable.app";
-    const origin = req.headers.get("origin") || "";
-    // Prefer explicit app_url, then origin (only if it's a real app URL, not lovable.dev editor),
-    // otherwise fall back to the canonical public app URL.
-    const isValidOrigin = origin && !origin.includes("lovable.dev");
-    const baseUrl = (app_url && !app_url.includes("lovable.dev"))
-      ? app_url
-      : (isValidOrigin ? origin : PUBLIC_APP_URL);
-    const signUrl = `${baseUrl.replace(/\/$/, "")}/sign/${token}`;
+    const APP_URL = "https://preview--fill-ai-rag.lovable.app";
+    const signUrl = `${APP_URL}/sign/${token}`;
 
     console.log(`[create-signature-request] Sending via Lovable Emails TO: ${signer_email} (document: ${doc.name})`);
 
