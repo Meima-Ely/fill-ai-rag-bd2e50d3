@@ -17,6 +17,12 @@ Deno.serve(async (req) => {
     });
     const { data: claims } = await supa.auth.getClaims(auth.replace("Bearer ", ""));
     if (!claims?.claims) return j({ error: "Unauthorized" }, 401);
+    // Service-role client for storage reads — filled/* and signed/* paths are
+    // not under the user's folder, so user-scoped RLS would block download.
+    const admin = createClient(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+    );
 
     const { document_path, name = "document.pdf", folder_name = "FillAI" } = await req.json();
     console.log("[drive-upload] start", { document_path, name, folder_name });
@@ -61,7 +67,7 @@ Deno.serve(async (req) => {
     }
 
     // Download from Supabase storage
-    const { data: blob, error: dlErr } = await supa.storage.from("documents").download(document_path);
+    const { data: blob, error: dlErr } = await admin.storage.from("documents").download(document_path);
     if (dlErr || !blob) {
       console.error("[drive-upload] storage download failed", { document_path, dlErr });
       return j({ error: `File not found in storage: ${document_path}` }, 404);

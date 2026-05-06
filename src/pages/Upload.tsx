@@ -324,7 +324,11 @@ export default function Upload() {
       // Bust any cache so the preview reflects the new file
       const bust = data.filled_url.includes("?") ? "&" : "?";
       setPreviewUrl(`${data.filled_url}${bust}t=${Date.now()}`);
-      if (data.file_path) setFilledPath(data.file_path);
+      const newFilledPath = data.filled_path ?? data.file_path ?? null;
+      if (newFilledPath) {
+        console.log("[Upload] setFilledPath", newFilledPath);
+        setFilledPath(newFilledPath);
+      }
       setDoc((current) =>
         current
           ? {
