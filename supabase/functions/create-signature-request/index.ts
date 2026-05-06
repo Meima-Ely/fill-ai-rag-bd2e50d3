@@ -68,23 +68,29 @@ Deno.serve(async (req) => {
     const baseUrl = app_url || req.headers.get("origin") || "";
     const signUrl = `${baseUrl}/sign/${token}`;
 
-    const senderEmail = "FillAI <onboarding@resend.dev>";
-    console.log(`[create-signature-request] Sending email FROM: ${senderEmail} TO: ${signer_email} (document: ${doc.name})`);
+    console.log(`[create-signature-request] Sending via Lovable Emails TO: ${signer_email} (document: ${doc.name})`);
 
     let emailWarning: string | null = null;
     try {
-      const emailResult = await sendEmail(
-        signer_email,
-        `Signature requested: ${doc.name}`,
-        buildEmail({
-          signerName: signer_name,
-          senderName: user.email ?? "A FillAI user",
-          documentName: doc.name,
-          message,
-          signUrl,
-        }),
+      const { data: emailResult, error: emailErr } = await supabase.functions.invoke(
+        "send-transactional-email",
+        {
+          body: {
+            templateName: "signature-request",
+            recipientEmail: signer_email,
+            idempotencyKey: `sig-request-${req_row.id}`,
+            templateData: {
+              signerName: signer_name,
+              senderName: user.email ?? "A FillAI user",
+              documentName: doc.name,
+              message: message ?? null,
+              signUrl,
+            },
+          },
+        },
       );
-      console.log("[create-signature-request] Email result:", JSON.stringify(emailResult));
+      if (emailErr) throw emailErr;
+      console.log("[create-signature-request] Email enqueued:", JSON.stringify(emailResult));
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       console.error("[create-signature-request] Email send failed:", msg);
