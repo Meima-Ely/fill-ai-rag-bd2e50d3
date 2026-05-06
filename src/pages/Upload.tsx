@@ -77,6 +77,7 @@ interface DocumentRow {
 interface FieldRow {
   id: string;
   field_name: string;
+  acro_field_name: string | null;
   field_type: string;
   page_number: number;
   confidence: number | null;
