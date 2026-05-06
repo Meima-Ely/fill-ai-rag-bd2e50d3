@@ -265,8 +265,14 @@ serve(async (req) => {
         const fontSize = Math.max(8, Math.min(14, h * 0.7));
         const yTop = (byPct / 100) * ph;
         const x = (bxPct / 100) * pw + 2;
-        // Move text up by one field height (remove bhPct from Y)
-        const y = ph - yTop + (h * 0.5);
+        // Place baseline inside the field rectangle:
+        //   ph - yTop - h            -> bottom edge of field box
+        //   + (h - fontSize) / 2     -> vertically center the text block
+        //   + fontSize * 0.85        -> shift from text-bottom to font baseline (Helvetica)
+        const y = ph - yTop - h + ((h - fontSize) / 2) + fontSize * 0.85;
+        console.log("[fill-document] geometry", {
+          field: f.field_name, byPct, bhPct, yTop, h, fontSize, y,
+        });
         // Truncate text if it overflows the box width
         let drawValue = String(value);
         const maxWidth = Math.max(0, boxWidthPx - 8);
