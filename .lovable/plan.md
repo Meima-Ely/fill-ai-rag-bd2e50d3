@@ -1,144 +1,70 @@
-## What I found from the real data
+## Problem
 
-I inspected both edge functions and queried the latest saved document field data from the backend.
+Gemini's bbox coordinates are visually estimated and consistently off by ~1 row, even after multiple geometry corrections. Vision-based detection will never give pixel-precise text placement.
 
-### Latest test document
-- Document ID: `cd490965-b00c-4a38-bb72-91164ac0770b`
-- Name: `formulaire_test.pdf`
-- Status: `ready`
-- Fields detected: `10`
+## New approach: read positions directly from the PDF
 
-### Current overlay code
-In `supabase/functions/fill-document/index.ts`, the current overlay Y formula is:
+Instead of trusting Gemini for *where* to draw, use it only for *what* the field is. Read the actual coordinates from the PDF structure with `pdf-lib`.
 
+### Two PDF categories
+
+1. **AcroForm PDFs** (interactive forms — most government / admin / HR templates)
+   - Already have widget annotations with exact `/Rect` coordinates in PDF user-space.
+   - `pdf-lib` exposes them via `field.acroField.getWidgets()[i].getRectangle()` → `{ x, y, width, height }` in real PDF points.
+   - Today we only call `setText()` and let pdf-lib render. We will additionally use these rects as the **authoritative bbox** for any overlay path (e.g. when flattening fails or when Gemini-detected fields need to be merged with real widgets).
+
+2. **Flat PDFs** (scanned, exported-from-Word, no widgets)
+   - No widgets exist → pdf-lib has nothing to read.
+   - Gemini bbox is the only signal, and it is unreliable.
+   - For these we stop pretending to overlay precisely. We render a clean **"Filled values" companion page** (already partially implemented as the `summary` method) and mark the document as `method: "summary"`.
+
+## Plan
+
+### 1. `analyze-document` — prefer real widgets over Gemini
+
+- Open the PDF with `pdf-lib`. If `form.getFields().length > 0`:
+  - For each field, read `widget.getRectangle()` and the page index (from widget's `P` ref).
+  - Convert to percentage bbox (`x / pageWidth * 100`, etc.) so the existing schema stays the same.
+  - Store `acro_field_name`, `bbox` (from widget, not Gemini), and field type from pdf-lib.
+  - Use Gemini only to produce a **human label** for each acro field name (which is often cryptic like `Text1`).
+- If no AcroForm fields exist, fall back to the current Gemini detection (only path where vision is needed).
+
+### 2. `fill-document` — three-tier strategy
+
+Tier A — **AcroForm path (unchanged, preferred)**
+Already works. `form.getTextField(name).setText(value)` then `form.flatten()`. No coordinates needed.
+
+Tier B — **Widget-rect overlay (new fallback)**
+Used only when AcroForm `setText` fails for a field (rare: malformed widget, unsupported type) but the widget rect is still known. Draw text using the widget rectangle from pdf-lib — not Gemini bbox — with simple baseline math:
 ```ts
-const yTop = (byPct / 100) * ph;
-const y = ph - yTop + (h * 0.5);
+const { x, y, width, height } = widget.getRectangle(); // PDF points, origin bottom-left
+const fontSize = Math.min(height * 0.7, 12);
+page.drawText(value, { x: x + 2, y: y + (height - fontSize) / 2 + 1, size: fontSize, font: helv });
 ```
+No percentage conversion, no `ph - yTop` flipping — pdf-lib already uses bottom-left origin.
 
-That means the text baseline is placed using the bbox top edge only, plus a fixed half-height push.
+Tier C — **Summary page (flat PDFs)**
+For PDFs with no widgets, stop drawing on the original pages entirely. Append the existing summary page listing `label: value`. Honest and readable, vs. wrong-position overlays.
 
-## All real bbox.y values from the latest document
+### 3. Remove the Gemini-bbox overlay code path
 
-All fields in the latest test have the same detected height:
-- `bbox.h = 2.5`
+Delete the `ph - yTop - h + ((h - fontSize) / 2) + fontSize * 0.85` block and all percentage conversion in `fill-document`. It is the source of every alignment bug we have chased.
 
-And these `bbox.y` values:
+### 4. Update `Field.bbox` semantics in DB
 
-- `Prénom` → `17.5`
-- `Nom` → `22`
-- `Email` → `26.5`
-- `Téléphone` → `31`
-- `Entreprise` → `35.5`
-- `Poste` → `40`
-- `Adresse` → `44.5`
-- `Ville` → `49`
-- `Code Postal` → `53.5`
-- `Pays` → `58`
+`bbox` becomes "informational only" for flat PDFs (used by the editor UI to draw highlight rectangles). It is no longer used for fill placement.
 
-This is a perfectly regular sequence:
-- each field increases by `4.5` percentage points
-- field height is `2.5`
-- row pitch is larger than field height
+## Files to change
 
-## Why “every other field” can look correct or wrong
+- `supabase/functions/analyze-document/index.ts` — widget-first detection
+- `supabase/functions/fill-document/index.ts` — remove Gemini-bbox overlay, add widget-rect overlay tier, keep summary fallback
+- No DB migration needed (schema unchanged)
 
-The key result is: the latest database data does **not** show alternating bbox heights or alternating bbox.y mistakes.
-The saved y-values are regular and consistent.
+## What this fixes
 
-So the alternating visual result is **not** caused by alternating rows in the database.
-It comes from how the overlay baseline is computed from a bbox that represents the field rectangle.
+- AcroForm PDFs: pixel-perfect (already worked, now also robust if flatten fails)
+- Flat PDFs: no more "off by one row" — we stop guessing and produce a clear summary page instead
 
-### The real problem
-The current formula assumes:
-- `bbox.y` is the top of the input box
-- drawing text at `ph - yTop + h*0.5` will visually center the text inside that box
+## What it does *not* do
 
-But `drawText()` uses a **text baseline**, not the top of the text.
-So adding `h * 0.5` places the baseline too low for some rows.
-Depending on font metrics and nearby box borders, some rows may appear acceptable while others look one row below.
-
-In short:
-- Gemini is returning a regular field grid in the latest document
-- the overlay math is mixing **box-top coordinates** with a **text baseline** placement
-- because the baseline is not the visual center of the glyphs, placement looks inconsistently low
-
-## Evidence from the deployed fill logs
-For the same latest document, the function logged these overlay Y outputs:
-
-- `Prénom` → `y = 705.0827075000001`
-- `Nom` → `y = 667.1976665000001`
-- `Email` → `y = 629.3126255`
-- `Téléphone` → `y = 591.4275845000001`
-- `Entreprise` → `y = 553.5425435000001`
-- `Poste` → `y = 515.6575025`
-- `Adresse` → `y = 477.7724615`
-- `Ville` → `y = 439.8874205`
-- `Code Postal` → `y = 402.00237949999996`
-- `Pays` → `y = 364.1173385`
-
-These are also evenly spaced. Again, no alternating database pattern.
-
-## Permanent solution
-The permanent fix should not depend on whether Gemini sometimes points at the label or sometimes at the box. The fill step should interpret bbox the same way every time:
-
-- treat `bbox.y` as the **top edge of the input area**
-- convert that to PDF coordinates
-- place the text baseline using the box height and font size, not an arbitrary constant alone
-
-### Definitive formula
-Use this in `fill-document`:
-
-```ts
-const yTop = (byPct / 100) * ph;
-const y = ph - yTop - h + ((h - fontSize) / 2) + fontSize * 0.85;
-```
-
-## Why this formula is the right permanent fix
-
-This formula does the full geometry correctly:
-
-1. `ph - yTop - h`
-   - moves from PDF top-based bbox to the **bottom edge of the field box**
-
-2. `((h - fontSize) / 2)`
-   - vertically centers the text block inside the field height
-
-3. `fontSize * 0.85`
-   - converts from centered text box to the PDF text **baseline**, using a stable Helvetica baseline approximation
-
-So this places text inside the field rectangle rather than below it.
-
-## Why the current formula fails
-Current code:
-
-```ts
-const y = ph - yTop + (h * 0.5);
-```
-
-Problems:
-- it never subtracts `h`, so it does **not** move from the top edge of the bbox down into the box correctly
-- it treats the baseline as if it were anchored near the top of the box
-- it uses a box-relative offset only, without compensating for font ascent/descent
-
-That is why text ends up visually below the box or appears inconsistent across rows.
-
-## What I would change after approval
-
-1. Update `fill-document` to use the geometry-based baseline formula above.
-2. Add a debug log that prints, for every field:
-   - bbox.y
-   - bbox.h
-   - yTop
-   - final y
-   - fontSize
-3. Keep the stricter analyze prompt, but make the renderer robust so placement stays correct even when field sizes vary.
-
-## Technical notes
-
-- Latest real dataset does **not** support the theory that alternating fields have alternating bbox.y mistakes.
-- The real pattern is a uniform vertical sequence.
-- Therefore the permanent fix belongs in the overlay renderer, not in a special-case odd/even adjustment.
-- This solution should generalize across PDFs as long as bbox describes the input box top and height.
-
-If you approve, I’ll implement exactly this formula in `fill-document` and keep the extra debug output so we can verify the next test with real coordinates.
+- It will not magically place text correctly inside scanned/flat PDFs. That genuinely requires either OCR + layout analysis (heavy) or accepting the summary-page approach. We pick the latter.
