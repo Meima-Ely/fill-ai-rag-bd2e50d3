@@ -265,8 +265,8 @@ serve(async (req) => {
         const fontSize = Math.max(8, Math.min(14, h * 0.7));
         const yTop = (byPct / 100) * ph;
         const x = (bxPct / 100) * pw + 2;
-        // Anchor text inside the bbox: 20% up from the bottom edge
-        const y = ph - (yTop + h) + (h * 0.2);
+        // Move text up by one field height (remove bhPct from Y)
+        const y = ph - yTop + (h * 0.2);
         // Truncate text if it overflows the box width
         let drawValue = String(value);
         const maxWidth = Math.max(0, boxWidthPx - 8);
