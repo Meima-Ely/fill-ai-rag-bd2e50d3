@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { PDFDocument } from "https://esm.sh/pdf-lib@1.17.1";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -101,6 +102,28 @@ serve(async (req) => {
     }
     const base64 = btoa(binary);
 
+    // ----- Read authoritative AcroForm field names from the PDF -----
+    // We map type names from pdf-lib to our semantic field_type enum.
+    type AcroInfo = { name: string; type: string };
+    const acroFields: AcroInfo[] = [];
+    if (doc.mime_type === "application/pdf") {
+      try {
+        const pdfDoc = await PDFDocument.load(bytes, { ignoreEncryption: true });
+        const form = pdfDoc.getForm();
+        for (const f of form.getFields()) {
+          const ctor = f.constructor.name;
+          let semantic = "text";
+          if (ctor === "PDFCheckBox") semantic = "checkbox";
+          else if (ctor === "PDFDropdown" || ctor === "PDFOptionList" || ctor === "PDFRadioGroup") semantic = "select";
+          else if (ctor === "PDFSignature") semantic = "signature";
+          acroFields.push({ name: f.getName(), type: semantic });
+        }
+      } catch (e) {
+        console.warn("[analyze-document] pdf-lib could not read AcroForm:", (e as Error).message);
+      }
+    }
+    console.log("[analyze-document] acro fields:", acroFields.map((a) => a.name));
+
     // Call Lovable AI gateway with tool calling for structured output
     const aiResp = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
       method: "POST",
@@ -114,12 +137,17 @@ serve(async (req) => {
           {
             role: "system",
             content:
-              "You analyze documents (PDF or DOCX) and detect every fillable field. Return only fields the user must fill (no static text). For EACH field you MUST return a bbox with x, y, w, h expressed as PERCENTAGES of the page (0-100), where (x, y) is the TOP-LEFT corner of the fillable area (the blank line, box, or checkbox region) and (w, h) is its width/height. Be precise — these coordinates are used to draw the value directly onto the PDF. Estimate confidence between 0 and 1 based on label clarity.",
+              "You analyze documents (PDF or DOCX) and detect every fillable field. Return only fields the user must fill (no static text). For EACH field you MUST return a bbox with x, y, w, h expressed as PERCENTAGES of the page (0-100), where (x, y) is the TOP-LEFT corner of the fillable area and (w, h) is its width/height. If the document is a PDF with AcroForm fields, the user message lists their EXACT internal names — you MUST return EXACTLY one entry per AcroForm name and set `acro_field_name` to that exact internal name (do not invent, rename, translate or omit any). Provide a human-readable `field_name` (label visible near the field). Estimate confidence between 0 and 1.",
           },
           {
             role: "user",
             content: [
-              { type: "text", text: `Detect all fillable fields in this document: ${doc.name}` },
+              {
+                type: "text",
+                text: acroFields.length > 0
+                  ? `Document: ${doc.name}\n\nThis PDF has the following AcroForm fields (internal name → type). Return EXACTLY one entry per name, copy the internal name verbatim into acro_field_name, and locate each field's bbox visually:\n${acroFields.map((a) => `- ${a.name} (${a.type})`).join("\n")}`
+                  : `Detect all fillable fields in this document: ${doc.name}. Set acro_field_name to null for every field.`,
+              },
               {
                 type: "image_url",
                 image_url: { url: `data:${doc.mime_type};base64,${base64}` },
@@ -143,26 +171,19 @@ serve(async (req) => {
                       type: "object",
                       properties: {
                         field_name: { type: "string" },
+                        acro_field_name: {
+                          type: ["string", "null"],
+                          description: "Exact internal AcroForm name from the provided list, or null if the PDF has no AcroForm fields.",
+                        },
                         field_type: {
                           type: "string",
-                          enum: [
-                            "text",
-                            "email",
-                            "phone",
-                            "date",
-                            "number",
-                            "currency",
-                            "checkbox",
-                            "signature",
-                            "select",
-                          ],
+                          enum: ["text","email","phone","date","number","currency","checkbox","signature","select"],
                         },
                         page_number: { type: "integer" },
                         confidence: { type: "number", minimum: 0, maximum: 1 },
                         required: { type: "boolean" },
                         bbox: {
                           type: "object",
-                          description: "Bounding box of the fillable area in percentage of the page (0-100). x,y are top-left.",
                           properties: {
                             x: { type: "number", minimum: 0, maximum: 100 },
                             y: { type: "number", minimum: 0, maximum: 100 },
@@ -173,14 +194,7 @@ serve(async (req) => {
                           additionalProperties: false,
                         },
                       },
-                      required: [
-                        "field_name",
-                        "field_type",
-                        "page_number",
-                        "confidence",
-                        "required",
-                        "bbox",
-                      ],
+                      required: ["field_name","acro_field_name","field_type","page_number","confidence","required","bbox"],
                       additionalProperties: false,
                     },
                   },
@@ -227,12 +241,39 @@ serve(async (req) => {
     const fields = args.fields ?? [];
     const pages = args.pages ?? 1;
 
-    // Persist fields
-    if (fields.length > 0) {
-      const rows = fields.map((f: any) => ({
+    // Build a set of valid AcroForm names so we never persist hallucinated ones.
+    const acroNameSet = new Set(acroFields.map((a) => a.name));
+
+    // Ensure every AcroForm field is present in the output, even if Gemini missed one.
+    const seenAcro = new Set<string>();
+    const finalFields: any[] = [];
+    for (const f of fields) {
+      const acro = typeof f.acro_field_name === "string" && acroNameSet.has(f.acro_field_name)
+        ? f.acro_field_name
+        : null;
+      if (acro) seenAcro.add(acro);
+      finalFields.push({ ...f, acro_field_name: acro });
+    }
+    for (const a of acroFields) {
+      if (!seenAcro.has(a.name)) {
+        finalFields.push({
+          field_name: a.name,
+          acro_field_name: a.name,
+          field_type: a.type,
+          page_number: 1,
+          confidence: 0.5,
+          required: false,
+          bbox: null,
+        });
+      }
+    }
+
+    if (finalFields.length > 0) {
+      const rows = finalFields.map((f: any) => ({
         document_id,
         user_id: userId,
         field_name: f.field_name,
+        acro_field_name: f.acro_field_name ?? null,
         field_type: f.field_type,
         page_number: f.page_number ?? 1,
         confidence: f.confidence ?? null,
@@ -249,12 +290,12 @@ serve(async (req) => {
       .update({
         status: "ready",
         pages,
-        fields_total: fields.length,
+        fields_total: finalFields.length,
         fields_filled: 0,
       })
       .eq("id", document_id);
 
-    return new Response(JSON.stringify({ success: true, pages, fields_count: fields.length }), {
+    return new Response(JSON.stringify({ success: true, pages, fields_count: finalFields.length }), {
       status: 200,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });

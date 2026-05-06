@@ -159,61 +159,53 @@ serve(async (req) => {
 
       // ----- Log all AcroForm field names for debugging -----
       const acroFieldNames = formFields.map((f) => f.getName());
+      const acroNameSet = new Set(acroFieldNames);
       console.log("[fill-document] AcroForm fields:", acroFieldNames);
       console.log("[fill-document] field_values keys:", Object.keys(field_values));
 
-      // Normalize: lowercase + strip accents + remove non-alphanumeric
-      const normalize = (s: string) =>
-        s.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
-          .toLowerCase().replace(/[^a-z0-9]/g, "");
-
-      // Build lookup: normalized acro name → real acro name
-      const acroByNorm = new Map<string, string>();
-      for (const n of acroFieldNames) acroByNorm.set(normalize(n), n);
-
-      const matchAcroName = (key: string): string | null => {
-        // 1) exact
-        if (acroFieldNames.includes(key)) return key;
-        const nk = normalize(key);
-        // 2) normalized (case-insensitive + accent-insensitive)
-        if (acroByNorm.has(nk)) return acroByNorm.get(nk)!;
-        // 3) partial: acro name contains key, or key contains acro name
-        for (const n of acroFieldNames) {
-          const nn = normalize(n);
-          if (!nn || !nk) continue;
-          if (nn.includes(nk) || nk.includes(nn)) return n;
+      // Build authoritative mapping from acro_field_name → value using document_fields rows.
+      // Client may key field_values by document_fields.id (preferred), by field_name, or by acro_field_name.
+      const valueByAcro = new Map<string, string>();
+      for (const f of fields ?? []) {
+        const v = field_values[f.id] ?? field_values[f.acro_field_name ?? ""] ?? field_values[f.field_name];
+        if (v == null || v === "") continue;
+        if (f.acro_field_name && acroNameSet.has(f.acro_field_name)) {
+          valueByAcro.set(f.acro_field_name, String(v));
         }
-        return null;
-      };
+      }
+      // Also accept direct acro names from field_values that match (e.g. external callers).
+      for (const [k, v] of Object.entries(field_values)) {
+        if (v == null || v === "") continue;
+        if (acroNameSet.has(k) && !valueByAcro.has(k)) valueByAcro.set(k, String(v));
+      }
 
       const matchedKeys: Record<string, string> = {};
       const unmatchedKeys: string[] = [];
 
-      // ----- Fill only empty fields (or all if none prefilled) -----
-      for (const [key, value] of Object.entries(field_values)) {
-        if (value == null) continue;
-        const name = matchAcroName(key);
-        if (!name) { unmatchedKeys.push(key); continue; }
+      for (const [name, value] of valueByAcro.entries()) {
         if (prefilledNames.has(name)) continue;
-        matchedKeys[key] = name;
+        matchedKeys[name] = name;
         try {
           const f = form.getField(name);
           const type = f.constructor.name;
           if (type === "PDFTextField") {
-            form.getTextField(name).setText(String(value));
+            form.getTextField(name).setText(value);
             acroFilled++;
           } else if (type === "PDFCheckBox") {
             const cb = form.getCheckBox(name);
-            const v = String(value).toLowerCase();
+            const v = value.toLowerCase();
             if (v === "true" || v === "1" || v === "yes" || v === "on") cb.check();
             else cb.uncheck();
             acroFilled++;
           } else if (type === "PDFDropdown" || type === "PDFOptionList") {
-            try { form.getDropdown(name).select(String(value)); acroFilled++; } catch (_) {}
+            try { form.getDropdown(name).select(value); acroFilled++; } catch (_) {}
           } else if (type === "PDFRadioGroup") {
-            try { form.getRadioGroup(name).select(String(value)); acroFilled++; } catch (_) {}
+            try { form.getRadioGroup(name).select(value); acroFilled++; } catch (_) {}
           }
-        } catch (_) { /* field not in form */ }
+        } catch (e) {
+          unmatchedKeys.push(name);
+          console.warn("[fill-document] could not set field", name, (e as Error).message);
+        }
       }
 
       console.log("[fill-document] matched:", matchedKeys, "unmatched:", unmatchedKeys);

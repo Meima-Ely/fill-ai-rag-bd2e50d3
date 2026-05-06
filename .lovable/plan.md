@@ -1,67 +1,58 @@
-## Objectif
-Corriger l’aperçu PDF sur la page Upload & Fill (`/upload`) quand Chrome bloque l’affichage des PDF chargés depuis une URL externe de stockage. Le rendu doit fonctionner dans l’app, sans dépendre d’un `iframe` pointant directement vers une URL distante.
 
-## Ce que je vais faire
+## Diagnostic
 
-### 1. Remplacer l’aperçu distant par un aperçu basé sur Blob local
-Dans `src/pages/Upload.tsx` :
-- conserver la récupération de l’URL signée du PDF (`createSignedUrl`) pour l’accès au fichier,
-- ajouter une étape de téléchargement du PDF via `fetch(previewUrl)` ou `fetch(filled_url)`,
-- convertir la réponse en `Blob`,
-- créer une URL locale avec `URL.createObjectURL(blob)`,
-- utiliser cette URL locale pour l’aperçu PDF.
+**1. `analyze-document` ne sauvegarde PAS le vrai nom AcroForm.**
+Il envoie le PDF en image à Gemini Vision, qui invente des libellés lisibles ("Prénom", "Nom", "Email") à partir du visuel. Le code (lignes 232-244) insère ces libellés tels quels dans `document_fields.field_name`. Le PDF n'est jamais ouvert avec `pdf-lib`, donc les vrais noms AcroForm (souvent `Text1`, `Field_2`, `topmostSubform[0].Page1[0].nom[0]`…) ne sont jamais lus. La colonne `acro_field_name` n'existe d'ailleurs pas dans la table `document_fields`.
 
-Résultat : Chrome ne verra plus un `iframe` vers un domaine externe, mais un `blob:` local, ce qui contourne le blocage.
+**2. `fill-document` essaie de deviner.**
+Il liste les champs AcroForm du PDF (`form.getFields()`) et tente un matching flou (exact → normalisé sans accents → `includes`) entre les clés envoyées par le client (libellés Gemini) et les vrais noms AcroForm. Si le PDF a des noms techniques (`Text1`, `topmostSubform…`), le matching échoue → `acroFilled = 0` → fallback overlay avec les bbox Gemini (estimations visuelles imprécises) → souvent rien de visible, ou page de résumé ajoutée à la fin.
 
-### 2. Réutiliser l’infrastructure PDF déjà présente dans le projet
-Le projet a déjà `react-pdf` et `pdfjs-dist`, et `PDFEditor.tsx` configure déjà le worker PDF.js.
-Je vais donc implémenter l’une de ces deux approches, avec priorité à la plus légère et robuste pour ce cas :
-- soit un viewer simple basé sur `react-pdf`,
-- soit garder un `iframe`, mais uniquement avec une `blob:` URL locale.
+**3. Vraie cause du PDF "vide".**
+Désynchronisation totale entre les deux fonctions : Gemini renvoie des libellés humains, le PDF contient des noms techniques. Aucun pont entre les deux. Le fallback overlay/summary peut aussi échouer silencieusement si bbox absent ou mal positionné.
 
-Vu le besoin exprimé et l’existant, l’option la plus sûre est :
-- charger le PDF en Blob,
-- afficher l’aperçu avec une URL `blob:`,
-- garder une interface simple et stable.
+## Plan de correction
 
-### 3. Faire utiliser au bouton “Open in new tab” la bonne URL
-Le bouton “Open in new tab” sera mis à jour pour ouvrir :
-- en priorité la `blob:` URL locale si elle existe,
-- sinon l’URL signée du fichier comme fallback.
+### Fichiers à modifier
 
-Ainsi, même si l’aperçu intégré échoue, l’ouverture manuelle reste possible.
+1. **Migration SQL (nouveau fichier)** — ajouter `acro_field_name text` à `document_fields`.
+2. **`supabase/functions/analyze-document/index.ts`** — lire les vrais champs AcroForm avec `pdf-lib` AVANT d'appeler Gemini, puis fusionner.
+3. **`supabase/functions/fill-document/index.ts`** — utiliser `acro_field_name` (autoritaire) au lieu du matching flou.
+4. **`src/pages/Upload.tsx`** — envoyer `field_values` keyé par l'id du champ (et/ou ajouter `acro_field_name`) pour résolution sans ambiguïté côté serveur.
+5. **`src/integrations/supabase/types.ts`** — régénéré automatiquement après la migration (pas d'édition manuelle).
 
-### 4. Gérer les états d’attente et d’erreur
-Je vais améliorer `PdfPreview` pour gérer clairement :
-- `filled_url` / `previewUrl` absent : afficher “Generating preview...”
-- chargement du Blob : afficher un état de chargement
-- échec du fetch ou du rendu : afficher un message de fallback propre
-- fichier non-PDF : conserver le message “Preview not available for this file type.”
+### Logique cible
 
-### 5. Nettoyer les URL Blob pour éviter les fuites mémoire
-J’ajouterai le nettoyage avec `URL.revokeObjectURL(...)` quand :
-- le composant change de document,
-- une nouvelle preview remplace l’ancienne,
-- le composant est démonté.
+**`analyze-document`** :
+- Charger le PDF avec `pdf-lib`, énumérer `form.getFields()` → liste autoritaire `[{name, type}]`.
+- Passer cette liste à Gemini en lui demandant : pour CHAQUE champ AcroForm, fournir un libellé humain (`field_name`), un `field_type` sémantique, et une bbox visuelle. Conserver le vrai nom dans `acro_field_name`.
+- Si le PDF n'a aucun AcroForm → comportement actuel (Gemini seul, `acro_field_name = null`, remplissage par overlay uniquement).
+- Insertion : `{ field_name, acro_field_name, field_type, page_number, bbox, ... }`.
 
-## Détails techniques
-- Fichier principal : `src/pages/Upload.tsx`
-- Références existantes réutilisées :
-  - `src/components/PDFEditor.tsx` pour la config `pdfjs-dist`
-  - flux actuel `createSignedUrl(...)`
-  - flux actuel `fill-document` qui renvoie `filled_url`
+**`fill-document`** :
+- Pour chaque ligne `document_fields` avec `acro_field_name` non null → `form.getField(acro_field_name)` direct, plus de matching flou.
+- Pour les lignes sans `acro_field_name` → overlay via bbox (fallback existant).
+- Garder la détection "déjà rempli" et le retour 200 même en erreur.
 
-### Flux cible
+**`Upload.tsx`** :
+- Construire `field_values` keyé par `field.id` (ou envoyer la liste complète des champs avec id + value), pour que le serveur lookup `acro_field_name` directement depuis `document_fields` au lieu de matcher par libellé.
+
+### Schéma du flux corrigé
+
 ```text
-Storage signed URL
-  -> fetch PDF as Blob
-  -> URL.createObjectURL(blob)
-  -> preview uses blob: URL
-  -> Open in new tab uses blob: URL (fallback: signed URL)
+PDF upload
+  → analyze-document
+      ├─ pdf-lib: liste AcroForm names (autoritaire)
+      ├─ Gemini: libellé humain + bbox + type
+      └─ insert document_fields { field_name, acro_field_name, bbox, ... }
+
+User remplit → Continue
+  → fill-document
+      ├─ pour chaque field: si acro_field_name → form.getField(acro_field_name).setText(value)
+      └─ sinon → overlay bbox
 ```
 
-## Résultat attendu
-- Plus de page “This page has been blocked by Chrome” dans `/upload`
-- L’aperçu PDF fonctionne dans les étapes Fill et Export
-- Le bouton “Open in new tab” reste visible et ouvre bien le document
-- Le cas sans `filled_url` affiche “Generating preview...” au lieu d’un aperçu cassé
+### Points de vigilance
+
+- Les noms AcroForm peuvent contenir des `.` `[` `]` (XFA/AcroForm hiérarchiques) — utiliser `form.getFieldMaybe()` ou try/catch.
+- Si Gemini renvoie un nombre de champs ≠ AcroForm, garder l'union : tous les AcroForm + champs visuels supplémentaires (signatures dessinées hors AcroForm).
+- La migration ajoute juste une colonne nullable, pas de données à migrer.

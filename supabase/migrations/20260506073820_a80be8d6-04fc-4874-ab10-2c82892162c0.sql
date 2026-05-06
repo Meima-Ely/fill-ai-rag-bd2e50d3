@@ -1,0 +1,1 @@
+ALTER TABLE public.document_fields ADD COLUMN IF NOT EXISTS acro_field_name text;
