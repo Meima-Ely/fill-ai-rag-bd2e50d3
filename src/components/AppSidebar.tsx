@@ -31,6 +31,7 @@ import {
 
 const mainItems = [
   { title: "Dashboard", url: "/dashboard", icon: LayoutDashboard },
+  { title: "Create", url: "/create", icon: Wand2 },
   { title: "Upload & Fill", url: "/upload", icon: FileUp },
   { title: "Documents", url: "/documents", icon: FileText },
   { title: "Knowledge Base", url: "/rag", icon: Database },
