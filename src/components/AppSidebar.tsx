@@ -9,6 +9,7 @@ import {
   Users,
   Plug,
   Sparkles,
+  Wand2,
 } from "lucide-react";
 import { NavLink, useLocation } from "react-router-dom";
 
