@@ -244,19 +244,20 @@ serve(async (req) => {
         const page = pages[pageIndex];
         if (!page) continue;
         const { width: pw, height: ph } = page.getSize();
-        // bbox values are PERCENTAGES (0-100) of the page; normalize to 0-1.
-        const norm = (v: number) => (Math.abs(v) > 1 ? v / 100 : v);
-        const bx = norm(bbox.x);
-        const by = norm(bbox.y);
-        const bw = norm(bbox.w);
-        const bh = norm(bbox.h);
-        const boxWidthPx = bw * pw;
-        const boxHeightPx = bh * ph;
+        // bbox values are PERCENTAGES (0-100) of the page. Normalize defensively
+        // in case a caller already provided 0-1 ratios.
+        const toPct = (v: number) => (Math.abs(v) <= 1 ? v * 100 : v);
+        const bxPct = toPct(bbox.x);
+        const byPct = toPct(bbox.y);
+        const bwPct = toPct(bbox.w);
+        const bhPct = toPct(bbox.h);
+        const boxWidthPx = (bwPct / 100) * pw;
+        const boxHeightPx = (bhPct / 100) * ph;
         const fontSize = Math.max(8, Math.min(12, boxHeightPx * 0.5));
         // Place text EXACTLY at the center of the detected bbox.
         // PDF y-axis goes up from bottom; bbox.y is from top in percentage.
-        const x = (bx * pw) + 4;
-        const y = ph - (by * ph) - (boxHeightPx / 2) + (fontSize / 2);
+        const x = (bxPct / 100) * pw + 4;
+        const y = ph - (byPct / 100) * ph - (boxHeightPx / 2) + (fontSize / 2);
         // Truncate text if it overflows the box width
         let drawValue = String(value);
         const maxWidth = Math.max(0, boxWidthPx - 8);
