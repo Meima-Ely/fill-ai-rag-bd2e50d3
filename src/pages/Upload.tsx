@@ -115,6 +115,7 @@ export default function Upload() {
   const [pendingSignature, setPendingSignature] = useState<string | null>(null);
   const [signedUrl, setSignedUrl] = useState<string | null>(null);
   const [signedPath, setSignedPath] = useState<string | null>(null);
+  const [filledPath, setFilledPath] = useState<string | null>(null);
 
   const onDrop = useCallback(
     async (accepted: File[], rejected: any[]) => {
@@ -323,6 +324,7 @@ export default function Upload() {
       // Bust any cache so the preview reflects the new file
       const bust = data.filled_url.includes("?") ? "&" : "?";
       setPreviewUrl(`${data.filled_url}${bust}t=${Date.now()}`);
+      if (data.file_path) setFilledPath(data.file_path);
       setDoc((current) =>
         current
           ? {
@@ -388,7 +390,7 @@ export default function Upload() {
             doc={doc}
             previewUrl={signedUrl ?? previewUrl}
             signed={!!signedUrl}
-            filePath={signedPath ?? doc.file_path}
+            filePath={signedPath ?? filledPath ?? doc.file_path}
             pendingSignature={pendingSignature}
             onSign={() => setSignOpen(true)}
             onEmail={() => setEmailOpen(true)}
