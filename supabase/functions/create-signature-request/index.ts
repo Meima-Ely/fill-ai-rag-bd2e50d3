@@ -67,9 +67,12 @@ Deno.serve(async (req) => {
     const APP_URL = "https://preview--fill-ai-rag.lovable.app";
     const signUrl = `${APP_URL}/sign/${token}`;
 
-    console.log(`[create-signature-request] Sending via Lovable Emails TO: ${signer_email} (document: ${doc.name})`);
+    console.log(`[create-signature-request] Recipient email: ${signer_email}`);
+    console.log(`[create-signature-request] Sign URL: ${signUrl}`);
+    console.log(`[create-signature-request] Document: ${doc.name} (id: ${doc.id})`);
 
     let emailWarning: string | null = null;
+    let emailLogId: string | null = null;
     try {
       // Call send-transactional-email directly via fetch so we can read the
       // actual response body (functions.invoke swallows it on non-2xx).
