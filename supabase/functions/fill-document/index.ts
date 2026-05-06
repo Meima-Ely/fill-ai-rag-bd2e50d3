@@ -261,11 +261,11 @@ serve(async (req) => {
           });
           continue;
         }
-        const yTop = (byPct / 100) * ph;
         const h = boxHeightPx;
         const fontSize = Math.max(8, Math.min(14, h * 0.7));
+        const yTop = (byPct / 100) * ph - h * 0.5;
         const x = (bxPct / 100) * pw + 2;
-        const y = ph - yTop - (fontSize * 0.3);
+        const y = ph - yTop - (fontSize * 0.15);
         // Truncate text if it overflows the box width
         let drawValue = String(value);
         const maxWidth = Math.max(0, boxWidthPx - 8);
