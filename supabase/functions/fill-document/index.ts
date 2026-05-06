@@ -379,6 +379,8 @@ serve(async (req) => {
       file_path: outPath,
       fields_filled: filled,
       method,
+      method_used: method,
+      acro_fields_found: debug.acroFieldNames ?? [],
       acro_field_names: debug.acroFieldNames ?? [],
       matched_keys: debug.matchedKeys ?? {},
       unmatched_keys: debug.unmatchedKeys ?? [],
