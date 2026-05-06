@@ -102,6 +102,28 @@ serve(async (req) => {
     }
     const base64 = btoa(binary);
 
+    // ----- Read authoritative AcroForm field names from the PDF -----
+    // We map type names from pdf-lib to our semantic field_type enum.
+    type AcroInfo = { name: string; type: string };
+    const acroFields: AcroInfo[] = [];
+    if (doc.mime_type === "application/pdf") {
+      try {
+        const pdfDoc = await PDFDocument.load(bytes, { ignoreEncryption: true });
+        const form = pdfDoc.getForm();
+        for (const f of form.getFields()) {
+          const ctor = f.constructor.name;
+          let semantic = "text";
+          if (ctor === "PDFCheckBox") semantic = "checkbox";
+          else if (ctor === "PDFDropdown" || ctor === "PDFOptionList" || ctor === "PDFRadioGroup") semantic = "select";
+          else if (ctor === "PDFSignature") semantic = "signature";
+          acroFields.push({ name: f.getName(), type: semantic });
+        }
+      } catch (e) {
+        console.warn("[analyze-document] pdf-lib could not read AcroForm:", (e as Error).message);
+      }
+    }
+    console.log("[analyze-document] acro fields:", acroFields.map((a) => a.name));
+
     // Call Lovable AI gateway with tool calling for structured output
     const aiResp = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
       method: "POST",
