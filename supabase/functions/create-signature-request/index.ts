@@ -122,8 +122,12 @@ Deno.serve(async (req) => {
     const baseUrl = app_url || req.headers.get("origin") || "";
     const signUrl = `${baseUrl}/sign/${token}`;
 
+    const senderEmail = "FillAI <onboarding@resend.dev>";
+    console.log(`[create-signature-request] Sending email FROM: ${senderEmail} TO: ${signer_email} (document: ${doc.name})`);
+
+    let emailWarning: string | null = null;
     try {
-      await sendEmail(
+      const emailResult = await sendEmail(
         signer_email,
         `Signature requested: ${doc.name}`,
         buildEmail({
@@ -134,13 +138,17 @@ Deno.serve(async (req) => {
           signUrl,
         }),
       );
+      console.log("[create-signature-request] Email result:", JSON.stringify(emailResult));
     } catch (e) {
-      console.error("Email send failed", e);
+      const msg = e instanceof Error ? e.message : String(e);
+      console.error("[create-signature-request] Email send failed:", msg);
+      emailWarning = msg;
     }
 
-    return new Response(JSON.stringify({ ok: true, request: req_row, sign_url: signUrl }), {
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
+    return new Response(
+      JSON.stringify({ ok: true, request: req_row, sign_url: signUrl, email_warning: emailWarning }),
+      { headers: { ...corsHeaders, "Content-Type": "application/json" } },
+    );
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     return new Response(JSON.stringify({ error: msg }), {
