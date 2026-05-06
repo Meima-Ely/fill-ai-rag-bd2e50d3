@@ -137,12 +137,17 @@ serve(async (req) => {
           {
             role: "system",
             content:
-              "You analyze documents (PDF or DOCX) and detect every fillable field. Return only fields the user must fill (no static text). For EACH field you MUST return a bbox with x, y, w, h expressed as PERCENTAGES of the page (0-100), where (x, y) is the TOP-LEFT corner of the fillable area (the blank line, box, or checkbox region) and (w, h) is its width/height. Be precise — these coordinates are used to draw the value directly onto the PDF. Estimate confidence between 0 and 1 based on label clarity.",
+              "You analyze documents (PDF or DOCX) and detect every fillable field. Return only fields the user must fill (no static text). For EACH field you MUST return a bbox with x, y, w, h expressed as PERCENTAGES of the page (0-100), where (x, y) is the TOP-LEFT corner of the fillable area and (w, h) is its width/height. If the document is a PDF with AcroForm fields, the user message lists their EXACT internal names — you MUST return EXACTLY one entry per AcroForm name and set `acro_field_name` to that exact internal name (do not invent, rename, translate or omit any). Provide a human-readable `field_name` (label visible near the field). Estimate confidence between 0 and 1.",
           },
           {
             role: "user",
             content: [
-              { type: "text", text: `Detect all fillable fields in this document: ${doc.name}` },
+              {
+                type: "text",
+                text: acroFields.length > 0
+                  ? `Document: ${doc.name}\n\nThis PDF has the following AcroForm fields (internal name → type). Return EXACTLY one entry per name, copy the internal name verbatim into acro_field_name, and locate each field's bbox visually:\n${acroFields.map((a) => `- ${a.name} (${a.type})`).join("\n")}`
+                  : `Detect all fillable fields in this document: ${doc.name}. Set acro_field_name to null for every field.`,
+              },
               {
                 type: "image_url",
                 image_url: { url: `data:${doc.mime_type};base64,${base64}` },
@@ -166,26 +171,19 @@ serve(async (req) => {
                       type: "object",
                       properties: {
                         field_name: { type: "string" },
+                        acro_field_name: {
+                          type: ["string", "null"],
+                          description: "Exact internal AcroForm name from the provided list, or null if the PDF has no AcroForm fields.",
+                        },
                         field_type: {
                           type: "string",
-                          enum: [
-                            "text",
-                            "email",
-                            "phone",
-                            "date",
-                            "number",
-                            "currency",
-                            "checkbox",
-                            "signature",
-                            "select",
-                          ],
+                          enum: ["text","email","phone","date","number","currency","checkbox","signature","select"],
                         },
                         page_number: { type: "integer" },
                         confidence: { type: "number", minimum: 0, maximum: 1 },
                         required: { type: "boolean" },
                         bbox: {
                           type: "object",
-                          description: "Bounding box of the fillable area in percentage of the page (0-100). x,y are top-left.",
                           properties: {
                             x: { type: "number", minimum: 0, maximum: 100 },
                             y: { type: "number", minimum: 0, maximum: 100 },
@@ -196,14 +194,7 @@ serve(async (req) => {
                           additionalProperties: false,
                         },
                       },
-                      required: [
-                        "field_name",
-                        "field_type",
-                        "page_number",
-                        "confidence",
-                        "required",
-                        "bbox",
-                      ],
+                      required: ["field_name","acro_field_name","field_type","page_number","confidence","required","bbox"],
                       additionalProperties: false,
                     },
                   },
