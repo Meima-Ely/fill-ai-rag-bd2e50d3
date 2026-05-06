@@ -290,12 +290,12 @@ serve(async (req) => {
       .update({
         status: "ready",
         pages,
-        fields_total: fields.length,
+        fields_total: finalFields.length,
         fields_filled: 0,
       })
       .eq("id", document_id);
 
-    return new Response(JSON.stringify({ success: true, pages, fields_count: fields.length }), {
+    return new Response(JSON.stringify({ success: true, pages, fields_count: finalFields.length }), {
       status: 200,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
