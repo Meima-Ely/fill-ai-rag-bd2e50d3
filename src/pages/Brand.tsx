@@ -96,7 +96,7 @@ export default function Brand() {
   const previewHtml = renderBrandedEmailHtml(previewInner, brand);
 
   return (
-    <div>
+    <div className="pb-24">
       <PageHeader title="Brand Configuration" description="Logo, colors and company info applied to AI-generated emails." />
 
       <div className="grid gap-4 lg:grid-cols-2">
