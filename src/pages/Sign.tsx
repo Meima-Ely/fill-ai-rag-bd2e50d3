@@ -1,12 +1,26 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
-import { Loader2, CheckCircle2, AlertCircle, FileText, Pen, Download } from "lucide-react";
+import { Loader2, CheckCircle2, AlertCircle, FileText, Pen, Download, ArrowLeft, ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
 import { SignaturePad } from "@/components/SignaturePad";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+
+interface SigField {
+  id: string;
+  field_name: string;
+  field_type: string;
+  required: boolean;
+  value: string | null;
+  page_number: number;
+  acro_field_name: string | null;
+}
 
 interface SigData {
   request: {
@@ -16,6 +30,7 @@ interface SigData {
     signed_pdf_url?: string | null;
   };
   document: { name: string; mime_type: string; signed_url: string | null };
+  fields: SigField[];
 }
 
 export default function Sign() {
@@ -27,6 +42,8 @@ export default function Sign() {
   const [submitting, setSubmitting] = useState(false);
   const [signatureUrl, setSignatureUrl] = useState<string | null>(null);
   const [signedPdfUrl, setSignedPdfUrl] = useState<string | null>(null);
+  const [step, setStep] = useState<"fill" | "sign">("sign");
+  const [fieldValues, setFieldValues] = useState<Record<string, string>>({});
 
   useEffect(() => {
     if (!token) return;
@@ -41,6 +58,12 @@ export default function Sign() {
         setData(j);
         if (j.request.signature_data) setSignatureUrl(j.request.signature_data);
         if (j.request.signed_pdf_url) setSignedPdfUrl(j.request.signed_pdf_url);
+        const fields: SigField[] = j.fields ?? [];
+        const initial: Record<string, string> = {};
+        for (const f of fields) initial[f.id] = f.value ?? "";
+        setFieldValues(initial);
+        if (fields.length > 0 && j.request.status !== "signed") setStep("fill");
+        else setStep("sign");
       } catch (e) {
         setError(e instanceof Error ? e.message : String(e));
       } finally {
@@ -49,15 +72,21 @@ export default function Sign() {
     })();
   }, [token]);
 
+  const fields = data?.fields ?? [];
+  const missingRequired = useMemo(
+    () => fields.filter((f) => f.required && !(fieldValues[f.id] ?? "").trim()),
+    [fields, fieldValues],
+  );
+
   const handleSubmit = async () => {
     if (!signatureUrl || !token) return;
     setSubmitting(true);
     try {
-      const { data, error } = await supabase.functions.invoke("submit-signature", {
-        body: { token, signature_data: signatureUrl },
+      const { data: resp, error } = await supabase.functions.invoke("submit-signature", {
+        body: { token, signature_data: signatureUrl, field_values: fieldValues },
       });
       if (error) throw error;
-      if (data?.signed_pdf_url) setSignedPdfUrl(data.signed_pdf_url);
+      if (resp?.signed_pdf_url) setSignedPdfUrl(resp.signed_pdf_url);
       toast.success("Signature submitted");
       setData((d) => d ? { ...d, request: { ...d.request, status: "signed" } } : d);
     } catch (e) {
@@ -91,6 +120,50 @@ export default function Sign() {
   const { request, document: doc } = data;
   const isSigned = request.status === "signed";
   const isExpired = request.status === "expired";
+  const hasFields = fields.length > 0;
+
+  const renderFieldInput = (f: SigField) => {
+    const val = fieldValues[f.id] ?? "";
+    const set = (v: string) => setFieldValues((p) => ({ ...p, [f.id]: v }));
+    const type = (f.field_type || "text").toLowerCase();
+    if (type === "checkbox") {
+      const checked = val === "true" || val === "1" || val === "yes";
+      return (
+        <div className="flex items-center gap-2">
+          <Checkbox
+            id={f.id}
+            checked={checked}
+            onCheckedChange={(c) => set(c ? "true" : "false")}
+          />
+          <Label htmlFor={f.id} className="text-sm font-normal">
+            {f.field_name}{f.required && <span className="text-destructive"> *</span>}
+          </Label>
+        </div>
+      );
+    }
+    if (type === "textarea" || (val && val.length > 80)) {
+      return (
+        <div className="space-y-1">
+          <Label htmlFor={f.id} className="text-xs">
+            {f.field_name}{f.required && <span className="text-destructive"> *</span>}
+          </Label>
+          <Textarea id={f.id} value={val} onChange={(e) => set(e.target.value)} rows={3} />
+        </div>
+      );
+    }
+    const inputType =
+      type === "email" ? "email" :
+      type === "number" ? "number" :
+      type === "date" ? "date" : "text";
+    return (
+      <div className="space-y-1">
+        <Label htmlFor={f.id} className="text-xs">
+          {f.field_name}{f.required && <span className="text-destructive"> *</span>}
+        </Label>
+        <Input id={f.id} type={inputType} value={val} onChange={(e) => set(e.target.value)} />
+      </div>
+    );
+  };
 
   return (
     <div className="min-h-screen bg-muted/30">
@@ -109,7 +182,7 @@ export default function Sign() {
         </div>
       </header>
 
-      <main className="mx-auto grid max-w-5xl gap-4 p-4 lg:grid-cols-[1fr_320px]">
+      <main className="mx-auto grid max-w-5xl gap-4 p-4 lg:grid-cols-[1fr_360px]">
         <Card className="overflow-hidden">
           <CardContent className="p-0">
             {doc.signed_url && doc.mime_type?.includes("pdf") ? (
@@ -159,6 +232,18 @@ export default function Sign() {
                 </div>
               )}
 
+              {!isSigned && !isExpired && hasFields && (
+                <div className="flex items-center gap-2 text-xs">
+                  <span className={`rounded-full px-2 py-0.5 ${step === "fill" ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}>
+                    1. Fill
+                  </span>
+                  <span className="text-muted-foreground">→</span>
+                  <span className={`rounded-full px-2 py-0.5 ${step === "sign" ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}>
+                    2. Sign
+                  </span>
+                </div>
+              )}
+
               {isSigned ? (
                 <div className="space-y-3">
                   <div className="rounded-lg border border-green-500/30 bg-green-500/10 p-4 text-center">
@@ -181,8 +266,35 @@ export default function Sign() {
                 <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-center text-sm">
                   This signature request has expired.
                 </div>
+              ) : step === "fill" ? (
+                <>
+                  <div className="space-y-3 max-h-[420px] overflow-y-auto pr-1">
+                    {fields.map((f) => (
+                      <div key={f.id}>{renderFieldInput(f)}</div>
+                    ))}
+                  </div>
+                  <Button
+                    className="w-full"
+                    onClick={() => setStep("sign")}
+                    disabled={missingRequired.length > 0}
+                  >
+                    Continue to signature
+                    <ArrowRight className="ml-2 h-4 w-4" />
+                  </Button>
+                  {missingRequired.length > 0 && (
+                    <p className="text-xs text-muted-foreground text-center">
+                      {missingRequired.length} required field{missingRequired.length > 1 ? "s" : ""} remaining
+                    </p>
+                  )}
+                </>
               ) : (
                 <>
+                  {hasFields && (
+                    <Button variant="ghost" size="sm" onClick={() => setStep("fill")} className="w-fit -ml-2">
+                      <ArrowLeft className="mr-1 h-4 w-4" />
+                      Back to fields
+                    </Button>
+                  )}
                   <div className="rounded-lg border bg-muted/30 p-3">
                     {signatureUrl ? (
                       <img src={signatureUrl} alt="Signature preview" className="mx-auto max-h-24" />

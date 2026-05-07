@@ -1,0 +1,1 @@
+ALTER TABLE public.signature_requests ADD COLUMN IF NOT EXISTS signed_field_values jsonb;
