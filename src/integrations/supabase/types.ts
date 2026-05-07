@@ -473,6 +473,7 @@ export type Database = {
           owner_id: string
           signature_data: string | null
           signed_at: string | null
+          signed_pdf_path: string | null
           signer_email: string
           signer_name: string
           status: Database["public"]["Enums"]["signature_status"]
@@ -490,6 +491,7 @@ export type Database = {
           owner_id: string
           signature_data?: string | null
           signed_at?: string | null
+          signed_pdf_path?: string | null
           signer_email: string
           signer_name: string
           status?: Database["public"]["Enums"]["signature_status"]
@@ -507,6 +509,7 @@ export type Database = {
           owner_id?: string
           signature_data?: string | null
           signed_at?: string | null
+          signed_pdf_path?: string | null
           signer_email?: string
           signer_name?: string
           status?: Database["public"]["Enums"]["signature_status"]
