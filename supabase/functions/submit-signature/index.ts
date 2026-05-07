@@ -268,6 +268,8 @@ async function applyCompanyStamp(
   helv: any,
   helvBold: any,
 ): Promise<number> {
+  console.log("[submit-signature] brand stamp config:", JSON.stringify(brand?.stamp));
+  console.log("[submit-signature] stamp enabled?", !!brand?.stamp?.enabled);
   if (!brand?.stamp?.enabled) return 0;
   let form: any = null;
   let formFields: any[] = [];
@@ -277,7 +279,7 @@ async function applyCompanyStamp(
 
   const isCompanyField = (name: string) => {
     const n = (name || "").toLowerCase();
-    return /signature/.test(n) && /(entreprise|company|société|societe)/.test(n);
+    return /(signature|cachet|tampon|stamp)/.test(n) && /(entreprise|company|société|societe)/.test(n);
   };
 
   // Match by acro field name on PDF widgets
@@ -286,6 +288,8 @@ async function applyCompanyStamp(
     const def = fieldDefs.find((x: any) => x.acro_field_name === acroName);
     const matchByDef = def && isCompanyField(def.field_name);
     const matchByAcro = isCompanyField(acroName);
+    console.log("[submit-signature] checking field for stamp:", acroName,
+      "defName:", def?.field_name, "matchByDef:", !!matchByDef, "matchByAcro:", matchByAcro);
     if (!matchByDef && !matchByAcro) continue;
     try {
       const widgets = (ff as any).acroField.getWidgets() ?? [];
