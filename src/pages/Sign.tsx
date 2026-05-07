@@ -323,6 +323,11 @@ export default function Sign() {
                         No signature yet
                       </p>
                     )}
+                    {hasSavedSignature && signatureUrl && (
+                      <p className="mt-2 text-center text-xs text-muted-foreground">
+                        Using your saved signature
+                      </p>
+                    )}
                   </div>
                   <div className="flex gap-2">
                     <Button variant="outline" className="flex-1" onClick={() => setPadOpen(true)}>
