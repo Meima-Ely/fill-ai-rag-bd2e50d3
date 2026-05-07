@@ -232,7 +232,13 @@ Deno.serve(async (req) => {
       throw e;
     }
 
+    // Strip any AI-emitted signature fields and append our two canonical ones
+    tpl.fields = (tpl.fields ?? []).filter((f) => f.type !== "signature");
+    tpl.fields.push({ label: "Signature Stagiaire", type: "signature" });
+    tpl.fields.push({ label: "Cachet Entreprise", type: "signature" });
+
     const { bytes, fieldMeta } = await renderPdf(tpl);
+    console.log("[generate-template] final fields:", fieldMeta.map((f) => `${f.name}=${f.label}(${f.type})`).join(", "));
 
     const documentId = crypto.randomUUID();
     const filePath = `templates/${userId}/${documentId}.pdf`;
