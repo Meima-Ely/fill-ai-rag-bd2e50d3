@@ -307,8 +307,15 @@ export default function Brand() {
             </div>
 
             <StampPreview brand={brand} />
-          </CardContent>
-        </Card>
+      </div>
+
+      <div className="fixed bottom-0 left-0 right-0 z-40 border-t border-border bg-background/95 p-3 backdrop-blur md:left-64">
+        <div className="mx-auto flex max-w-5xl justify-end">
+          <Button onClick={onSave} disabled={saving} size="lg">
+            {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+            Save brand
+          </Button>
+        </div>
       </div>
 
       <SignaturePad
