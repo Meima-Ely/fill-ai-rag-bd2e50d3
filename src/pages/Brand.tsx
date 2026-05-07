@@ -38,6 +38,12 @@ export default function Brand() {
   function updateStamp(patch: Partial<NonNullable<BrandConfig["stamp"]>>) {
     setBrand({ ...brand, stamp: { ...(brand.stamp || {}), ...patch } });
   }
+  async function updateStampAndSave(patch: Partial<NonNullable<BrandConfig["stamp"]>>) {
+    const next = { ...brand, stamp: { ...(brand.stamp || {}), ...patch } };
+    setBrand(next);
+    try { await save(next); toast.success("Stamp updated"); }
+    catch (e: any) { toast.error(e.message || "Save failed"); }
+  }
 
   async function onStampImage(file: File) {
     setStampUploading(true);
