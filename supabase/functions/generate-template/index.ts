@@ -60,7 +60,7 @@ async function generateTemplate(templateType: string, prompt: string, details?: 
   const apiKey = Deno.env.get("LOVABLE_API_KEY");
   if (!apiKey) throw new Error("LOVABLE_API_KEY missing");
 
-  const sys = `You design professional, legally-sound business documents. Produce a clear ${templateType} with concise sections and a list of fillable fields the recipient must complete. Always include a recipient signature field at the end. Keep field labels short (max 4 words).`;
+  const sys = `You design professional, legally-sound business documents. Produce a clear ${templateType} with concise sections and a list of fillable fields the recipient must complete. Do NOT include any signature, "cachet", or stamp fields — those will be appended automatically. Keep field labels short (max 4 words).`;
   const userMsg = `Document type: ${templateType}\n\nDescription:\n${prompt}\n\n${
     details ? "Details:\n" + Object.entries(details).map(([k, v]) => `- ${k}: ${v}`).join("\n") : ""
   }`;
@@ -232,7 +232,13 @@ Deno.serve(async (req) => {
       throw e;
     }
 
+    // Strip any AI-emitted signature fields and append our two canonical ones
+    tpl.fields = (tpl.fields ?? []).filter((f) => f.type !== "signature");
+    tpl.fields.push({ label: "Signature Stagiaire", type: "signature" });
+    tpl.fields.push({ label: "Cachet Entreprise", type: "signature" });
+
     const { bytes, fieldMeta } = await renderPdf(tpl);
+    console.log("[generate-template] final fields:", fieldMeta.map((f) => `${f.name}=${f.label}(${f.type})`).join(", "));
 
     const documentId = crypto.randomUUID();
     const filePath = `templates/${userId}/${documentId}.pdf`;
