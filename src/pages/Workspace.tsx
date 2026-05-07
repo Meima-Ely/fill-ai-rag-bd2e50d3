@@ -184,6 +184,29 @@ export default function Workspace() {
             </p>
           </div>
 
+          <div className="space-y-2">
+            <Label>Endpoint URL</Label>
+            <div className="flex gap-2">
+              <Input
+                value="https://fohulvlhlsqbszmyczit.supabase.co/functions/v1/mcp"
+                readOnly
+                className="font-mono text-xs"
+              />
+              <Button
+                variant="outline"
+                onClick={() => {
+                  navigator.clipboard.writeText("https://fohulvlhlsqbszmyczit.supabase.co/functions/v1/mcp");
+                  toast.success("Copied");
+                }}
+              >
+                <Copy className="h-4 w-4" />
+              </Button>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Use this URL in n8n, Claude Desktop, Cursor, or any MCP client. Do NOT use your app domain — that returns the web UI, not JSON-RPC.
+            </p>
+          </div>
+
           {newToken && (
             <div className="rounded-md border border-primary/40 bg-primary/5 p-3 space-y-2">
               <p className="text-sm font-medium">Copy your token now — it won't be shown again.</p>
