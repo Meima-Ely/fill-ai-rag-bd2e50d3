@@ -332,3 +332,43 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
     </div>
   );
 }
+
+function StampPreview({ brand }: { brand: BrandConfig }) {
+  const stamp = brand.stamp || {};
+  const color = stamp.color || brand.primary_color || "#0070e8";
+  const text = stamp.text || brand.company_name || "Company";
+  const round = (stamp.shape || "round") === "round";
+
+  if (stamp.image_url) {
+    return (
+      <div className="mt-2">
+        <Label className="text-xs">Preview</Label>
+        <div className="mt-1 flex h-36 items-center justify-center rounded-lg border bg-background">
+          <img src={stamp.image_url} alt="stamp preview" className="max-h-28" />
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mt-2">
+      <Label className="text-xs">Preview</Label>
+      <div className="mt-1 flex h-36 items-center justify-center rounded-lg border bg-background">
+        <div
+          className={
+            "flex flex-col items-center justify-center p-3 text-center " +
+            (round ? "h-28 w-28 rounded-full" : "h-24 w-44 rounded")
+          }
+          style={{ border: `3px solid ${color}`, color }}
+        >
+          {(stamp.show_logo ?? true) && brand.logo_url && (
+            <img src={brand.logo_url} alt="" className="mb-1 max-h-8 object-contain" />
+          )}
+          {(stamp.show_company_name ?? true) && (
+            <div className="text-xs font-bold uppercase leading-tight">{text}</div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
