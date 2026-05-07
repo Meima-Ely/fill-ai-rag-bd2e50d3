@@ -1,6 +1,6 @@
 // Public endpoint — submit signature (with optional field values)
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
-import { PDFDocument, StandardFonts, rgb } from "https://esm.sh/pdf-lib@1.17.1";
+import { PDFDocument, StandardFonts, rgb, PDFTextField, PDFCheckBox, PDFDropdown, PDFOptionList, PDFRadioGroup } from "npm:pdf-lib@1.17.1";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -70,68 +70,63 @@ async function fillFields(
   }))));
   console.log("[submit-signature] AcroForm field names in PDF:", JSON.stringify([...acroNameSet]));
 
-  // Build value-by-acro map
-  const valueByAcro = new Map<string, string>();
-  const matched: string[] = [];
-  const unmatched: Array<{ key: string; reason: string }> = [];
+  // Build value-by-acro map (skip signature-typed defs - those are rendered as image overlay)
+  const valueByAcro = new Map<string, { value: string; def: any }>();
   for (const f of fieldDefs) {
+    if ((f.field_type ?? "").toLowerCase() === "signature") continue;
     const v = fieldValues[f.id] ?? fieldValues[f.acro_field_name ?? ""] ?? fieldValues[f.field_name];
-    if (v == null || v === "") {
-      unmatched.push({ key: f.acro_field_name ?? f.field_name, reason: "no value provided" });
-      continue;
-    }
+    if (v == null || v === "") continue;
     if (f.acro_field_name && acroNameSet.has(f.acro_field_name)) {
-      valueByAcro.set(f.acro_field_name, String(v));
-      matched.push(f.acro_field_name);
-    } else {
-      unmatched.push({
-        key: f.acro_field_name ?? f.field_name,
-        reason: f.acro_field_name ? "acro_field_name not in PDF" : "no acro_field_name on def",
-      });
+      valueByAcro.set(f.acro_field_name, { value: String(v), def: f });
     }
   }
-  console.log("[submit-signature] matched acro fields:", JSON.stringify(matched));
-  console.log("[submit-signature] unmatched:", JSON.stringify(unmatched));
-
-  // Positional fallback: when acro_field_name mapping fails entirely, align by order
-  if (valueByAcro.size === 0 && formFields.length > 0) {
-    const fieldDefsWithValues = fieldDefs.filter((f: any) => {
-      const v = fieldValues[f.id] ?? fieldValues[f.field_name];
-      return v != null && v !== "";
-    });
-    formFields.forEach((ff: any, index: number) => {
-      const def = fieldDefsWithValues[index];
-      if (!def) return;
-      const v = fieldValues[def.id] ?? fieldValues[def.field_name];
-      if (v) valueByAcro.set(ff.getName(), String(v));
-    });
-    console.log("[submit-signature] positional fallback mapped:", JSON.stringify([...valueByAcro.entries()]));
+  // Also accept field_values keyed directly by AcroForm name
+  for (const [k, v] of Object.entries(fieldValues)) {
+    if (v == null || v === "") continue;
+    if (acroNameSet.has(k) && !valueByAcro.has(k)) {
+      valueByAcro.set(k, { value: String(v), def: null });
+    }
   }
+  console.log("[submit-signature] mapped acro fields:", JSON.stringify([...valueByAcro.keys()]));
 
   if (form && valueByAcro.size > 0) {
-    for (const [name, value] of valueByAcro.entries()) {
+    for (const [name, { value }] of valueByAcro.entries()) {
       try {
         const f = form.getField(name);
-        const type = f.constructor.name;
-        if (type === "PDFTextField") {
+        const ctor = f.constructor.name;
+        // Use instanceof first (reliable), fallback to constructor name
+        if (f instanceof PDFTextField || ctor === "PDFTextField" || ctor.includes("Text")) {
           form.getTextField(name).setText(value); acroFilled++;
-        } else if (type === "PDFCheckBox") {
+        } else if (f instanceof PDFCheckBox || ctor === "PDFCheckBox" || ctor.includes("Check")) {
           const cb = form.getCheckBox(name);
           const v = value.toLowerCase();
           if (v === "true" || v === "1" || v === "yes" || v === "on") cb.check();
           else cb.uncheck();
           acroFilled++;
-        } else if (type === "PDFDropdown" || type === "PDFOptionList") {
+        } else if (f instanceof PDFDropdown || f instanceof PDFOptionList || ctor.includes("Dropdown") || ctor.includes("OptionList")) {
           try { form.getDropdown(name).select(value); acroFilled++; } catch (_) {}
-        } else if (type === "PDFRadioGroup") {
+        } else if (f instanceof PDFRadioGroup || ctor.includes("Radio")) {
           try { form.getRadioGroup(name).select(value); acroFilled++; } catch (_) {}
+        } else {
+          // Unknown field type - try as text field as a last resort
+          try { form.getTextField(name).setText(value); acroFilled++; } catch (_) {
+            console.warn("[submit-signature] unknown field type for", name, "ctor:", ctor);
+          }
         }
       } catch (e) {
         console.warn("[submit-signature] could not set field", name, (e as Error).message);
       }
     }
-    if (acroFilled > 0) { try { form.flatten(); } catch (_) {} }
-    return acroFilled;
+    console.log(`[submit-signature] acroFilled=${acroFilled} of ${valueByAcro.size}`);
+    if (acroFilled > 0) {
+      try { form.updateFieldAppearances(helv); console.log("[submit-signature] updated field appearances"); } catch (e) {
+        console.warn("[submit-signature] updateFieldAppearances failed:", (e as Error).message);
+      }
+      try { form.flatten(); console.log("[submit-signature] flattened form"); } catch (e) {
+        console.warn("[submit-signature] flatten failed:", (e as Error).message);
+      }
+      return acroFilled;
+    }
   }
 
   // Widget overlay fallback
@@ -140,9 +135,10 @@ async function fillFields(
     try {
       for (const ff of formFields) {
         const name = ff.getName();
-        const f = fieldDefs.find((x: any) => x.acro_field_name === name) ??
-                  fieldDefs.find((x: any) => x.field_name === name);
-        const value = fieldValues[f?.id] ?? fieldValues[name] ?? fieldValues[f?.field_name];
+        const def = fieldDefs.find((x: any) => x.acro_field_name === name) ??
+                    fieldDefs.find((x: any) => x.field_name === name);
+        if (def && (def.field_type ?? "").toLowerCase() === "signature") continue;
+        const value = fieldValues[def?.id] ?? fieldValues[name] ?? fieldValues[def?.field_name];
         if (value == null || value === "") continue;
         const widgets = (ff as any).acroField.getWidgets() ?? [];
         for (const w of widgets) {
@@ -175,6 +171,7 @@ async function fillFields(
         }
       }
     } catch (_) {}
+    console.log(`[submit-signature] widget overlay fallback drew ${widgetDrawn} fields`);
     return widgetDrawn;
   }
 
