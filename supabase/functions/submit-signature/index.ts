@@ -1,6 +1,6 @@
-// Public endpoint — submit signature
+// Public endpoint — submit signature (with optional field values)
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
-import { PDFDocument } from "https://esm.sh/pdf-lib@1.17.1";
+import { PDFDocument, StandardFonts, rgb } from "https://esm.sh/pdf-lib@1.17.1";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -47,17 +47,125 @@ function dataUrlToBytes(dataUrl: string): { bytes: Uint8Array; mime: string } {
   return { bytes, mime };
 }
 
-async function embedSignatureIntoPdf(
+async function fillFields(
+  pdf: PDFDocument,
+  fieldDefs: Array<any>,
+  fieldValues: Record<string, string>,
+  helv: any,
+): Promise<number> {
+  const pages = pdf.getPages();
+  let acroFilled = 0;
+  let acroNameSet = new Set<string>();
+  let formFields: any[] = [];
+  let form: any = null;
+  try {
+    form = pdf.getForm();
+    formFields = form.getFields();
+    acroNameSet = new Set(formFields.map((f) => f.getName()));
+  } catch (_) { /* no form */ }
+
+  // Build value-by-acro map
+  const valueByAcro = new Map<string, string>();
+  for (const f of fieldDefs) {
+    const v = fieldValues[f.id] ?? fieldValues[f.acro_field_name ?? ""] ?? fieldValues[f.field_name];
+    if (v == null || v === "") continue;
+    if (f.acro_field_name && acroNameSet.has(f.acro_field_name)) {
+      valueByAcro.set(f.acro_field_name, String(v));
+    }
+  }
+
+  if (form && valueByAcro.size > 0) {
+    for (const [name, value] of valueByAcro.entries()) {
+      try {
+        const f = form.getField(name);
+        const type = f.constructor.name;
+        if (type === "PDFTextField") {
+          form.getTextField(name).setText(value); acroFilled++;
+        } else if (type === "PDFCheckBox") {
+          const cb = form.getCheckBox(name);
+          const v = value.toLowerCase();
+          if (v === "true" || v === "1" || v === "yes" || v === "on") cb.check();
+          else cb.uncheck();
+          acroFilled++;
+        } else if (type === "PDFDropdown" || type === "PDFOptionList") {
+          try { form.getDropdown(name).select(value); acroFilled++; } catch (_) {}
+        } else if (type === "PDFRadioGroup") {
+          try { form.getRadioGroup(name).select(value); acroFilled++; } catch (_) {}
+        }
+      } catch (e) {
+        console.warn("[submit-signature] could not set field", name, (e as Error).message);
+      }
+    }
+    if (acroFilled > 0) { try { form.flatten(); } catch (_) {} }
+    return acroFilled;
+  }
+
+  // Widget overlay fallback
+  if (form && formFields.length > 0) {
+    let widgetDrawn = 0;
+    try {
+      for (const ff of formFields) {
+        const name = ff.getName();
+        const f = fieldDefs.find((x: any) => x.acro_field_name === name) ??
+                  fieldDefs.find((x: any) => x.field_name === name);
+        const value = fieldValues[f?.id] ?? fieldValues[name] ?? fieldValues[f?.field_name];
+        if (value == null || value === "") continue;
+        const widgets = (ff as any).acroField.getWidgets() ?? [];
+        for (const w of widgets) {
+          let rect: any = null;
+          try { rect = w.getRectangle(); } catch (_) {}
+          if (!rect) continue;
+          let pageIndex = 0;
+          try {
+            const pageRef = w.P() ?? w.dict?.get?.("P");
+            if (pageRef) {
+              const idx = pages.findIndex((p) => p.ref === pageRef);
+              if (idx >= 0) pageIndex = idx;
+            }
+          } catch (_) {}
+          const page = pages[pageIndex];
+          if (!page) continue;
+          const fontSize = Math.max(8, Math.min(12, rect.height * 0.7));
+          const x = rect.x + 2;
+          const y = rect.y + (rect.height - fontSize) / 2 + fontSize * 0.15;
+          let drawValue = String(value);
+          const maxWidth = Math.max(0, rect.width - 4);
+          if (helv.widthOfTextAtSize(drawValue, fontSize) > maxWidth && maxWidth > 0) {
+            while (drawValue.length > 1 && helv.widthOfTextAtSize(drawValue + "…", fontSize) > maxWidth) {
+              drawValue = drawValue.slice(0, -1);
+            }
+            drawValue += "…";
+          }
+          page.drawText(drawValue, { x, y, size: fontSize, font: helv, color: rgb(0, 0, 0) });
+          widgetDrawn++;
+        }
+      }
+    } catch (_) {}
+    return widgetDrawn;
+  }
+
+  return 0;
+}
+
+async function buildSignedPdf(
   supabase: any,
   filePath: string,
+  fieldDefs: Array<any>,
+  fieldValues: Record<string, string>,
   signatureDataUrl: string,
   outputPath: string,
 ): Promise<string | null> {
   const { data: blob, error: dlErr } = await supabase.storage
     .from("documents").download(filePath);
-  if (dlErr || !blob) throw dlErr ?? new Error("Failed to download original PDF");
+  if (dlErr || !blob) throw dlErr ?? new Error("Failed to download PDF");
   const pdfBytes = new Uint8Array(await blob.arrayBuffer());
   const pdf = await PDFDocument.load(pdfBytes);
+  const helv = await pdf.embedFont(StandardFonts.Helvetica);
+
+  if (fieldDefs.length > 0 && Object.keys(fieldValues).length > 0) {
+    const filled = await fillFields(pdf, fieldDefs, fieldValues, helv);
+    console.log(`[submit-signature] filled ${filled} fields`);
+  }
 
   const { bytes: imgBytes, mime } = dataUrlToBytes(signatureDataUrl);
   const image = mime.includes("jpeg") || mime.includes("jpg")
@@ -66,15 +174,9 @@ async function embedSignatureIntoPdf(
 
   const pages = pdf.getPages();
   const page = pages[pages.length - 1];
-  const { width, height } = page.getSize();
-  const sigW = 180;
-  const sigH = 60;
-  page.drawImage(image, {
-    x: width - sigW - 40,
-    y: 40,
-    width: sigW,
-    height: sigH,
-  });
+  const { width } = page.getSize();
+  const sigW = 180, sigH = 60;
+  page.drawImage(image, { x: width - sigW - 40, y: 40, width: sigW, height: sigH });
 
   const out = await pdf.save();
   const { error: upErr } = await supabase.storage
@@ -90,7 +192,7 @@ async function embedSignatureIntoPdf(
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   try {
-    const { token, signature_data } = await req.json();
+    const { token, signature_data, field_values } = await req.json();
     if (!token || !signature_data) {
       return new Response(JSON.stringify({ error: "Missing fields" }), {
         status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -101,6 +203,9 @@ Deno.serve(async (req) => {
         status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
+
+    const fieldVals: Record<string, string> = (field_values && typeof field_values === "object")
+      ? field_values : {};
 
     const supabase = createClient(
       Deno.env.get("SUPABASE_URL")!,
@@ -125,6 +230,26 @@ Deno.serve(async (req) => {
       });
     }
 
+    // Validate required fields
+    const { data: fieldDefs } = await supabase
+      .from("document_fields")
+      .select("id, field_name, field_type, required, value, page_number, acro_field_name")
+      .eq("document_id", r.document_id)
+      .order("page_number", { ascending: true })
+      .order("created_at", { ascending: true });
+
+    const missing: string[] = [];
+    for (const f of fieldDefs ?? []) {
+      if (!f.required) continue;
+      const v = fieldVals[f.id] ?? fieldVals[f.acro_field_name ?? ""] ?? fieldVals[f.field_name] ?? f.value;
+      if (v == null || String(v).trim() === "") missing.push(f.field_name);
+    }
+    if (missing.length > 0) {
+      return new Response(JSON.stringify({ error: `Missing required fields: ${missing.join(", ")}` }), {
+        status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
     const ip = req.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "unknown";
 
     const { error: upErr } = await supabase
@@ -132,6 +257,7 @@ Deno.serve(async (req) => {
       .update({
         signature_data, status: "signed",
         signed_at: new Date().toISOString(), ip_address: ip,
+        signed_field_values: fieldVals,
       })
       .eq("id", r.id);
     if (upErr) throw upErr;
@@ -144,13 +270,13 @@ Deno.serve(async (req) => {
     if (doc?.file_path && doc.mime_type?.includes("pdf")) {
       try {
         const outPath = `${doc.user_id}/signed/${r.id}.pdf`;
-        signedPdfUrl = await embedSignatureIntoPdf(
-          supabase, doc.file_path, signature_data, outPath,
+        signedPdfUrl = await buildSignedPdf(
+          supabase, doc.file_path, fieldDefs ?? [], fieldVals, signature_data, outPath,
         );
         await supabase.from("signature_requests")
           .update({ signed_pdf_path: outPath }).eq("id", r.id);
       } catch (e) {
-        console.error("[submit-signature] PDF embed failed:", e);
+        console.error("[submit-signature] PDF build failed:", e);
       }
     }
 
