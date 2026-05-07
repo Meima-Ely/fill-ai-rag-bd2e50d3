@@ -459,14 +459,20 @@ async function buildSignedPdf(
   const helv = await pdf.embedFont(StandardFonts.Helvetica);
   const helvBold = await pdf.embedFont(StandardFonts.HelveticaBold);
 
-  // Place signature widgets BEFORE filling text fields, because fillFields flattens
-  // the form and destroys widget rectangles.
-  await applySignatureFields(pdf, fieldDefs, brandConfig, signatureDataUrl, helv, helvBold);
+  // 1. Capture signature widget rects + REMOVE them from the form so flatten()
+  //    doesn't paint their empty appearance over our drawings.
+  const stampEnabled = !!brandConfig?.stamp?.enabled;
+  console.log("[submit-signature] brand stamp config:", JSON.stringify(brandConfig?.stamp), "enabled?", stampEnabled);
+  const placements = collectSignaturePlacements(pdf, fieldDefs, stampEnabled);
 
+  // 2. Fill text fields (this updates appearances + flattens the form).
   if (fieldDefs.length > 0 && Object.keys(fieldValues).length > 0) {
     const filled = await fillFields(pdf, fieldDefs, fieldValues, helv);
     console.log(`[submit-signature] filled ${filled} fields`);
   }
+
+  // 3. Draw signatures + stamp AFTER flatten so they sit on top.
+  await drawSignaturePlacements(pdf, placements, brandConfig, signatureDataUrl, helv, helvBold);
 
   const out = await pdf.save();
   const { error: upErr } = await supabase.storage
