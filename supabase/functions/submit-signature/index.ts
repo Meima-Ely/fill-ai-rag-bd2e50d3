@@ -178,6 +178,142 @@ async function fillFields(
   return 0;
 }
 
+function hexToRgb(hex: string): { r: number; g: number; b: number } {
+  const h = hex.replace("#", "");
+  const v = h.length === 3 ? h.split("").map((c) => c + c).join("") : h;
+  const n = parseInt(v, 16);
+  return { r: ((n >> 16) & 255) / 255, g: ((n >> 8) & 255) / 255, b: (n & 255) / 255 };
+}
+
+async function fetchImageBytes(url: string): Promise<Uint8Array | null> {
+  try {
+    const r = await fetch(url);
+    if (!r.ok) return null;
+    return new Uint8Array(await r.arrayBuffer());
+  } catch { return null; }
+}
+
+async function drawStamp(
+  pdf: PDFDocument,
+  page: any,
+  rect: { x: number; y: number; width: number; height: number },
+  brand: any,
+  helv: any,
+  helvBold: any,
+) {
+  const stamp = brand?.stamp || {};
+  const color = hexToRgb(stamp.color || brand?.primary_color || "#0070e8");
+  const text = (stamp.text || brand?.company_name || "COMPANY").toUpperCase();
+  const round = (stamp.shape || "round") === "round";
+
+  // Custom uploaded image takes precedence
+  if (stamp.image_url) {
+    const bytes = await fetchImageBytes(stamp.image_url);
+    if (bytes) {
+      try {
+        const img = stamp.image_url.toLowerCase().endsWith(".jpg") || stamp.image_url.toLowerCase().endsWith(".jpeg")
+          ? await pdf.embedJpg(bytes) : await pdf.embedPng(bytes);
+        const scale = Math.min(rect.width / img.width, rect.height / img.height);
+        const w = img.width * scale, h = img.height * scale;
+        page.drawImage(img, { x: rect.x + (rect.width - w) / 2, y: rect.y + (rect.height - h) / 2, width: w, height: h });
+        return;
+      } catch (_) { /* fall through */ }
+    }
+  }
+
+  const cx = rect.x + rect.width / 2;
+  const cy = rect.y + rect.height / 2;
+  const stroke = rgb(color.r, color.g, color.b);
+
+  if (round) {
+    const r = Math.min(rect.width, rect.height) / 2 - 2;
+    page.drawCircle({ x: cx, y: cy, size: r, borderColor: stroke, borderWidth: 2 });
+  } else {
+    page.drawRectangle({ x: rect.x + 2, y: rect.y + 2, width: rect.width - 4, height: rect.height - 4, borderColor: stroke, borderWidth: 2 });
+  }
+
+  let cursorY = cy;
+  const showLogo = (stamp.show_logo ?? true) && brand?.logo_url;
+  const showName = stamp.show_company_name ?? true;
+
+  if (showLogo) {
+    const bytes = await fetchImageBytes(brand.logo_url);
+    if (bytes) {
+      try {
+        const img = brand.logo_url.toLowerCase().endsWith(".jpg") || brand.logo_url.toLowerCase().endsWith(".jpeg")
+          ? await pdf.embedJpg(bytes) : await pdf.embedPng(bytes);
+        const maxH = rect.height * 0.35;
+        const scale = Math.min((rect.width * 0.6) / img.width, maxH / img.height);
+        const w = img.width * scale, h = img.height * scale;
+        page.drawImage(img, { x: cx - w / 2, y: cy + (showName ? 2 : -h / 2), width: w, height: h });
+        if (showName) cursorY = cy - 2;
+      } catch (_) {}
+    }
+  }
+
+  if (showName) {
+    const fontSize = Math.max(6, Math.min(11, rect.width / Math.max(text.length * 0.55, 8)));
+    const tw = helvBold.widthOfTextAtSize(text, fontSize);
+    page.drawText(text, {
+      x: cx - tw / 2, y: showLogo ? cursorY - fontSize - 2 : cy - fontSize / 2,
+      size: fontSize, font: helvBold, color: stroke,
+    });
+  }
+}
+
+async function applyCompanyStamp(
+  pdf: PDFDocument,
+  fieldDefs: Array<any>,
+  brand: any,
+  helv: any,
+  helvBold: any,
+): Promise<number> {
+  if (!brand?.stamp?.enabled) return 0;
+  let form: any = null;
+  let formFields: any[] = [];
+  try { form = pdf.getForm(); formFields = form.getFields(); } catch (_) {}
+  const pages = pdf.getPages();
+  let drawn = 0;
+
+  const isCompanyField = (name: string) => {
+    const n = (name || "").toLowerCase();
+    return /signature/.test(n) && /(entreprise|company|société|societe)/.test(n);
+  };
+
+  // Match by acro field name on PDF widgets
+  for (const ff of formFields) {
+    const acroName = ff.getName();
+    const def = fieldDefs.find((x: any) => x.acro_field_name === acroName);
+    const matchByDef = def && isCompanyField(def.field_name);
+    const matchByAcro = isCompanyField(acroName);
+    if (!matchByDef && !matchByAcro) continue;
+    try {
+      const widgets = (ff as any).acroField.getWidgets() ?? [];
+      for (const w of widgets) {
+        let rect: any = null;
+        try { rect = w.getRectangle(); } catch (_) {}
+        if (!rect) continue;
+        let pageIndex = 0;
+        try {
+          const pageRef = w.P() ?? w.dict?.get?.("P");
+          if (pageRef) {
+            const idx = pages.findIndex((p) => p.ref === pageRef);
+            if (idx >= 0) pageIndex = idx;
+          }
+        } catch (_) {}
+        const page = pages[pageIndex];
+        if (!page) continue;
+        await drawStamp(pdf, page, rect, brand, helv, helvBold);
+        drawn++;
+      }
+    } catch (e) {
+      console.warn("[submit-signature] stamp draw failed for", acroName, (e as Error).message);
+    }
+  }
+  console.log(`[submit-signature] company stamp drawn on ${drawn} field(s)`);
+  return drawn;
+}
+
 async function buildSignedPdf(
   supabase: any,
   filePath: string,
@@ -185,6 +321,7 @@ async function buildSignedPdf(
   fieldValues: Record<string, string>,
   signatureDataUrl: string,
   outputPath: string,
+  brandConfig: any,
 ): Promise<string | null> {
   const { data: blob, error: dlErr } = await supabase.storage
     .from("documents").download(filePath);
@@ -192,6 +329,10 @@ async function buildSignedPdf(
   const pdfBytes = new Uint8Array(await blob.arrayBuffer());
   const pdf = await PDFDocument.load(pdfBytes);
   const helv = await pdf.embedFont(StandardFonts.Helvetica);
+  const helvBold = await pdf.embedFont(StandardFonts.HelveticaBold);
+
+  // Apply company stamp BEFORE filling/flattening so it lands inside form widgets
+  await applyCompanyStamp(pdf, fieldDefs, brandConfig, helv, helvBold);
 
   if (fieldDefs.length > 0 && Object.keys(fieldValues).length > 0) {
     const filled = await fillFields(pdf, fieldDefs, fieldValues, helv);
