@@ -20,15 +20,42 @@ const FONTS = ["Inter", "DM Sans", "Roboto", "Open Sans", "Lato", "Montserrat", 
 
 export default function Brand() {
   const { brand, setBrand, save, loading } = useBrand();
+  const { user } = useAuth();
+  const { signature, reload: reloadSig, remove: removeSig } = useDefaultSignature();
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [stampUploading, setStampUploading] = useState(false);
+  const [padOpen, setPadOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const stampRef = useRef<HTMLInputElement>(null);
 
   function update<K extends keyof BrandConfig>(key: K, value: BrandConfig[K]) {
     setBrand({ ...brand, [key]: value });
   }
   function updateSocial(key: keyof NonNullable<BrandConfig["social_links"]>, value: string) {
     setBrand({ ...brand, social_links: { ...(brand.social_links || {}), [key]: value } });
+  }
+  function updateStamp(patch: Partial<NonNullable<BrandConfig["stamp"]>>) {
+    setBrand({ ...brand, stamp: { ...(brand.stamp || {}), ...patch } });
+  }
+
+  async function onStampImage(file: File) {
+    setStampUploading(true);
+    try {
+      const { data: u } = await supabase.auth.getUser();
+      if (!u.user) throw new Error("Not signed in");
+      const ext = file.name.split(".").pop() || "png";
+      const path = `${u.user.id}/stamp-${Date.now()}.${ext}`;
+      const { error } = await supabase.storage.from("brand-assets").upload(path, file, { upsert: true });
+      if (error) throw error;
+      const { data } = supabase.storage.from("brand-assets").getPublicUrl(path);
+      updateStamp({ image_url: data.publicUrl });
+      toast.success("Stamp image uploaded");
+    } catch (e: any) {
+      toast.error(e.message || "Upload failed");
+    } finally {
+      setStampUploading(false);
+    }
   }
 
   async function onLogo(file: File) {
