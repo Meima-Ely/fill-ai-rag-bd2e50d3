@@ -64,15 +64,34 @@ async function fillFields(
     acroNameSet = new Set(formFields.map((f) => f.getName()));
   } catch (_) { /* no form */ }
 
+  console.log("[submit-signature] received field_values:", JSON.stringify(fieldValues));
+  console.log("[submit-signature] fieldDefs:", JSON.stringify(fieldDefs.map((f: any) => ({
+    id: f.id, field_name: f.field_name, acro_field_name: f.acro_field_name, type: f.field_type,
+  }))));
+  console.log("[submit-signature] AcroForm field names in PDF:", JSON.stringify([...acroNameSet]));
+
   // Build value-by-acro map
   const valueByAcro = new Map<string, string>();
+  const matched: string[] = [];
+  const unmatched: Array<{ key: string; reason: string }> = [];
   for (const f of fieldDefs) {
     const v = fieldValues[f.id] ?? fieldValues[f.acro_field_name ?? ""] ?? fieldValues[f.field_name];
-    if (v == null || v === "") continue;
+    if (v == null || v === "") {
+      unmatched.push({ key: f.acro_field_name ?? f.field_name, reason: "no value provided" });
+      continue;
+    }
     if (f.acro_field_name && acroNameSet.has(f.acro_field_name)) {
       valueByAcro.set(f.acro_field_name, String(v));
+      matched.push(f.acro_field_name);
+    } else {
+      unmatched.push({
+        key: f.acro_field_name ?? f.field_name,
+        reason: f.acro_field_name ? "acro_field_name not in PDF" : "no acro_field_name on def",
+      });
     }
   }
+  console.log("[submit-signature] matched acro fields:", JSON.stringify(matched));
+  console.log("[submit-signature] unmatched:", JSON.stringify(unmatched));
 
   if (form && valueByAcro.size > 0) {
     for (const [name, value] of valueByAcro.entries()) {
