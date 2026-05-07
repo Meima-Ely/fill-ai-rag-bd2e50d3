@@ -261,61 +261,165 @@ async function drawStamp(
   }
 }
 
-async function applyCompanyStamp(
+function classifySignatureField(label: string): "company" | "signer" {
+  const n = (label || "").toLowerCase();
+  const isCompany =
+    /(cachet|tampon|stamp)/.test(n) ||
+    (/(signature|sign)/.test(n) && /(entreprise|company|société|societe|prestataire|fournisseur|braindcode)/.test(n));
+  return isCompany ? "company" : "signer";
+}
+
+async function drawSignerSignature(
+  pdf: PDFDocument,
+  page: any,
+  rect: { x: number; y: number; width: number; height: number },
+  signatureDataUrl: string,
+) {
+  const { bytes, mime } = dataUrlToBytes(signatureDataUrl);
+  const img = mime.includes("jpeg") || mime.includes("jpg")
+    ? await pdf.embedJpg(bytes) : await pdf.embedPng(bytes);
+  const pad = 4;
+  const maxW = Math.max(1, rect.width - pad * 2);
+  const maxH = Math.max(1, rect.height - pad * 2);
+  const scale = Math.min(maxW / img.width, maxH / img.height);
+  const w = img.width * scale, h = img.height * scale;
+  page.drawImage(img, {
+    x: rect.x + (rect.width - w) / 2,
+    y: rect.y + (rect.height - h) / 2,
+    width: w, height: h,
+  });
+}
+
+interface SigPlacement {
+  defId: string | null;
+  label: string;
+  acroName: string;
+  pageIndex: number;
+  rect: { x: number; y: number; width: number; height: number };
+  target: "company" | "signer";
+}
+
+async function applySignatureFields(
   pdf: PDFDocument,
   fieldDefs: Array<any>,
   brand: any,
+  signatureDataUrl: string,
   helv: any,
   helvBold: any,
-): Promise<number> {
-  console.log("[submit-signature] brand stamp config:", JSON.stringify(brand?.stamp));
-  console.log("[submit-signature] stamp enabled?", !!brand?.stamp?.enabled);
-  if (!brand?.stamp?.enabled) return 0;
+): Promise<{ signer: number; company: number; fallback: boolean }> {
+  const stampEnabled = !!brand?.stamp?.enabled;
+  console.log("[submit-signature] brand stamp config:", JSON.stringify(brand?.stamp), "enabled?", stampEnabled);
+
   let form: any = null;
   let formFields: any[] = [];
   try { form = pdf.getForm(); formFields = form.getFields(); } catch (_) {}
   const pages = pdf.getPages();
-  let drawn = 0;
+  const acroByName = new Map<string, any>();
+  for (const ff of formFields) acroByName.set(ff.getName(), ff);
 
-  const isCompanyField = (name: string) => {
-    const n = (name || "").toLowerCase();
-    return /(signature|cachet|tampon|stamp)/.test(n) && /(entreprise|company|société|societe)/.test(n);
-  };
+  const sigDefs = (fieldDefs ?? []).filter((f: any) =>
+    (f.field_type ?? "").toLowerCase() === "signature");
+  console.log("[submit-signature] signature defs:",
+    JSON.stringify(sigDefs.map((f: any) => ({
+      id: f.id, label: f.field_name, acro: f.acro_field_name,
+    }))));
+  console.log("[submit-signature] AcroForm names:", JSON.stringify([...acroByName.keys()]));
 
-  // Match by acro field name on PDF widgets
-  for (const ff of formFields) {
-    const acroName = ff.getName();
-    const def = fieldDefs.find((x: any) => x.acro_field_name === acroName);
-    const matchByDef = def && isCompanyField(def.field_name);
-    const matchByAcro = isCompanyField(acroName);
-    console.log("[submit-signature] checking field for stamp:", acroName,
-      "defName:", def?.field_name, "matchByDef:", !!matchByDef, "matchByAcro:", matchByAcro);
-    if (!matchByDef && !matchByAcro) continue;
-    try {
-      const widgets = (ff as any).acroField.getWidgets() ?? [];
-      for (const w of widgets) {
-        let rect: any = null;
-        try { rect = w.getRectangle(); } catch (_) {}
-        if (!rect) continue;
-        let pageIndex = 0;
-        try {
-          const pageRef = w.P() ?? w.dict?.get?.("P");
-          if (pageRef) {
-            const idx = pages.findIndex((p) => p.ref === pageRef);
-            if (idx >= 0) pageIndex = idx;
-          }
-        } catch (_) {}
-        const page = pages[pageIndex];
-        if (!page) continue;
-        await drawStamp(pdf, page, rect, brand, helv, helvBold);
-        drawn++;
+  const placements: SigPlacement[] = [];
+
+  // Match each signature def to a widget
+  for (const def of sigDefs) {
+    let acroName: string | null = null;
+    let ff: any = null;
+    if (def.acro_field_name && acroByName.has(def.acro_field_name)) {
+      acroName = def.acro_field_name;
+      ff = acroByName.get(acroName);
+    } else if (def.acro_field_name) {
+      // Try index fallback: field_5 → index 5
+      const m = String(def.acro_field_name).match(/(\d+)$/);
+      if (m && formFields[Number(m[1])]) {
+        ff = formFields[Number(m[1])];
+        acroName = ff.getName();
       }
-    } catch (e) {
-      console.warn("[submit-signature] stamp draw failed for", acroName, (e as Error).message);
+    }
+    if (!ff) {
+      console.warn("[submit-signature] no widget matched for sig def:",
+        def.field_name, "(acro:", def.acro_field_name, ")");
+      continue;
+    }
+    const widgets = (ff as any).acroField.getWidgets?.() ?? [];
+    for (const w of widgets) {
+      let rect: any = null;
+      try { rect = w.getRectangle(); } catch (_) {}
+      if (!rect) continue;
+      let pageIndex = 0;
+      try {
+        const pageRef = w.P() ?? w.dict?.get?.("P");
+        if (pageRef) {
+          const idx = pages.findIndex((p) => p.ref === pageRef);
+          if (idx >= 0) pageIndex = idx;
+        }
+      } catch (_) {}
+      placements.push({
+        defId: def.id,
+        label: def.field_name,
+        acroName: acroName!,
+        pageIndex,
+        rect,
+        target: classifySignatureField(def.field_name),
+      });
     }
   }
-  console.log(`[submit-signature] company stamp drawn on ${drawn} field(s)`);
-  return drawn;
+
+  // Safety: if there are >=2 signature placements but none classified as company,
+  // and stamp is enabled, mark the LAST one as company (typical layout).
+  if (stampEnabled && placements.length >= 2 && !placements.some(p => p.target === "company")) {
+    placements[placements.length - 1].target = "company";
+    console.log("[submit-signature] auto-classified last sig field as company (stamp enabled)");
+  }
+
+  console.log("[submit-signature] sig placements:", JSON.stringify(placements.map(p => ({
+    label: p.label, acro: p.acroName, page: p.pageIndex, rect: p.rect, target: p.target,
+  }))));
+
+  let signerDrawn = 0, companyDrawn = 0;
+  for (const p of placements) {
+    const page = pages[p.pageIndex];
+    if (!page) continue;
+    try {
+      if (p.target === "company") {
+        if (!stampEnabled) {
+          console.log("[submit-signature] skipping company field (stamp disabled):", p.label);
+          continue;
+        }
+        await drawStamp(pdf, page, p.rect, brand, helv, helvBold);
+        companyDrawn++;
+      } else {
+        await drawSignerSignature(pdf, page, p.rect, signatureDataUrl);
+        signerDrawn++;
+      }
+    } catch (e) {
+      console.warn("[submit-signature] failed drawing", p.target, "on", p.acroName, (e as Error).message);
+    }
+  }
+
+  // Fallback: if no signer placement was drawn, draw signer signature bottom-right of last page
+  let fallback = false;
+  if (signerDrawn === 0) {
+    fallback = true;
+    try {
+      const page = pages[pages.length - 1];
+      const { width } = page.getSize();
+      await drawSignerSignature(pdf, page,
+        { x: width - 220, y: 40, width: 180, height: 60 }, signatureDataUrl);
+      console.log("[submit-signature] used fallback signer placement (bottom-right last page)");
+    } catch (e) {
+      console.warn("[submit-signature] fallback signer draw failed:", (e as Error).message);
+    }
+  }
+
+  console.log(`[submit-signature] signer drawn=${signerDrawn} company drawn=${companyDrawn} fallback=${fallback}`);
+  return { signer: signerDrawn, company: companyDrawn, fallback };
 }
 
 async function buildSignedPdf(
@@ -335,24 +439,14 @@ async function buildSignedPdf(
   const helv = await pdf.embedFont(StandardFonts.Helvetica);
   const helvBold = await pdf.embedFont(StandardFonts.HelveticaBold);
 
-  // Apply company stamp BEFORE filling/flattening so it lands inside form widgets
-  await applyCompanyStamp(pdf, fieldDefs, brandConfig, helv, helvBold);
+  // Place signature widgets BEFORE filling text fields, because fillFields flattens
+  // the form and destroys widget rectangles.
+  await applySignatureFields(pdf, fieldDefs, brandConfig, signatureDataUrl, helv, helvBold);
 
   if (fieldDefs.length > 0 && Object.keys(fieldValues).length > 0) {
     const filled = await fillFields(pdf, fieldDefs, fieldValues, helv);
     console.log(`[submit-signature] filled ${filled} fields`);
   }
-
-  const { bytes: imgBytes, mime } = dataUrlToBytes(signatureDataUrl);
-  const image = mime.includes("jpeg") || mime.includes("jpg")
-    ? await pdf.embedJpg(imgBytes)
-    : await pdf.embedPng(imgBytes);
-
-  const pages = pdf.getPages();
-  const page = pages[pages.length - 1];
-  const { width } = page.getSize();
-  const sigW = 180, sigH = 60;
-  page.drawImage(image, { x: width - sigW - 40, y: 40, width: sigW, height: sigH });
 
   const out = await pdf.save();
   const { error: upErr } = await supabase.storage
@@ -417,6 +511,8 @@ Deno.serve(async (req) => {
     const missing: string[] = [];
     for (const f of fieldDefs ?? []) {
       if (!f.required) continue;
+      // Signature-typed fields are satisfied by signature_data / company stamp, not text values.
+      if ((f.field_type ?? "").toLowerCase() === "signature") continue;
       const v = fieldVals[f.id] ?? fieldVals[f.acro_field_name ?? ""] ?? fieldVals[f.field_name] ?? f.value;
       if (v == null || String(v).trim() === "") missing.push(f.field_name);
     }
