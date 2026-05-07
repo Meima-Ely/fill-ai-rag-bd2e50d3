@@ -22,7 +22,7 @@ Deno.serve(async (req) => {
     );
     const { data: r } = await supabase
       .from("signature_requests")
-      .select("id, document_id, signer_name, signer_email, status, message, expires_at, signed_at, signature_data")
+      .select("id, document_id, signer_name, signer_email, status, message, expires_at, signed_at, signature_data, signed_pdf_path")
       .eq("token", token).maybeSingle();
     if (!r) {
       return new Response(JSON.stringify({ error: "Not found" }), {
@@ -50,8 +50,15 @@ Deno.serve(async (req) => {
       signedUrl = signed?.signedUrl ?? null;
     }
 
+    let signedPdfUrl: string | null = null;
+    if (r.status === "signed" && (r as any).signed_pdf_path) {
+      const { data: s } = await supabase.storage
+        .from("documents").createSignedUrl((r as any).signed_pdf_path, 86400);
+      signedPdfUrl = s?.signedUrl ?? null;
+    }
+
     return new Response(JSON.stringify({
-      request: r,
+      request: { ...r, signed_pdf_url: signedPdfUrl },
       document: { name: doc?.name, mime_type: doc?.mime_type, signed_url: signedUrl },
     }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
   } catch (e) {
