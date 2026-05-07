@@ -299,17 +299,11 @@ interface SigPlacement {
   target: "company" | "signer";
 }
 
-async function applySignatureFields(
+function collectSignaturePlacements(
   pdf: PDFDocument,
   fieldDefs: Array<any>,
-  brand: any,
-  signatureDataUrl: string,
-  helv: any,
-  helvBold: any,
-): Promise<{ signer: number; company: number; fallback: boolean }> {
-  const stampEnabled = !!brand?.stamp?.enabled;
-  console.log("[submit-signature] brand stamp config:", JSON.stringify(brand?.stamp), "enabled?", stampEnabled);
-
+  stampEnabled: boolean,
+): SigPlacement[] {
   let form: any = null;
   let formFields: any[] = [];
   try { form = pdf.getForm(); formFields = form.getFields(); } catch (_) {}
@@ -326,8 +320,8 @@ async function applySignatureFields(
   console.log("[submit-signature] AcroForm names:", JSON.stringify([...acroByName.keys()]));
 
   const placements: SigPlacement[] = [];
+  const matchedFields: any[] = [];
 
-  // Match each signature def to a widget
   for (const def of sigDefs) {
     let acroName: string | null = null;
     let ff: any = null;
@@ -335,7 +329,6 @@ async function applySignatureFields(
       acroName = def.acro_field_name;
       ff = acroByName.get(acroName);
     } else if (def.acro_field_name) {
-      // Try index fallback: field_5 → index 5
       const m = String(def.acro_field_name).match(/(\d+)$/);
       if (m && formFields[Number(m[1])]) {
         ff = formFields[Number(m[1])];
@@ -369,10 +362,9 @@ async function applySignatureFields(
         target: classifySignatureField(def.field_name),
       });
     }
+    matchedFields.push(ff);
   }
 
-  // Safety: if there are >=2 signature placements but none classified as company,
-  // and stamp is enabled, mark the LAST one as company (typical layout).
   if (stampEnabled && placements.length >= 2 && !placements.some(p => p.target === "company")) {
     placements[placements.length - 1].target = "company";
     console.log("[submit-signature] auto-classified last sig field as company (stamp enabled)");
@@ -382,7 +374,36 @@ async function applySignatureFields(
     label: p.label, acro: p.acroName, page: p.pageIndex, rect: p.rect, target: p.target,
   }))));
 
+  // Remove signature widgets from the form so flatten() does NOT paint
+  // their empty text-field appearance (border + background) on top of the
+  // signature/stamp images we'll draw later.
+  if (form) {
+    for (const ff of matchedFields) {
+      try {
+        const name = ff.getName?.();
+        form.removeField(ff);
+        console.log("[submit-signature] removed signature widget from form:", name);
+      } catch (e) {
+        console.warn("[submit-signature] failed to remove widget:", (e as Error).message);
+      }
+    }
+  }
+
+  return placements;
+}
+
+async function drawSignaturePlacements(
+  pdf: PDFDocument,
+  placements: SigPlacement[],
+  brand: any,
+  signatureDataUrl: string,
+  helv: any,
+  helvBold: any,
+): Promise<{ signer: number; company: number; fallback: boolean }> {
+  const stampEnabled = !!brand?.stamp?.enabled;
+  const pages = pdf.getPages();
   let signerDrawn = 0, companyDrawn = 0;
+
   for (const p of placements) {
     const page = pages[p.pageIndex];
     if (!page) continue;
@@ -403,7 +424,6 @@ async function applySignatureFields(
     }
   }
 
-  // Fallback: if no signer placement was drawn, draw signer signature bottom-right of last page
   let fallback = false;
   if (signerDrawn === 0) {
     fallback = true;
@@ -439,14 +459,20 @@ async function buildSignedPdf(
   const helv = await pdf.embedFont(StandardFonts.Helvetica);
   const helvBold = await pdf.embedFont(StandardFonts.HelveticaBold);
 
-  // Place signature widgets BEFORE filling text fields, because fillFields flattens
-  // the form and destroys widget rectangles.
-  await applySignatureFields(pdf, fieldDefs, brandConfig, signatureDataUrl, helv, helvBold);
+  // 1. Capture signature widget rects + REMOVE them from the form so flatten()
+  //    doesn't paint their empty appearance over our drawings.
+  const stampEnabled = !!brandConfig?.stamp?.enabled;
+  console.log("[submit-signature] brand stamp config:", JSON.stringify(brandConfig?.stamp), "enabled?", stampEnabled);
+  const placements = collectSignaturePlacements(pdf, fieldDefs, stampEnabled);
 
+  // 2. Fill text fields (this updates appearances + flattens the form).
   if (fieldDefs.length > 0 && Object.keys(fieldValues).length > 0) {
     const filled = await fillFields(pdf, fieldDefs, fieldValues, helv);
     console.log(`[submit-signature] filled ${filled} fields`);
   }
+
+  // 3. Draw signatures + stamp AFTER flatten so they sit on top.
+  await drawSignaturePlacements(pdf, placements, brandConfig, signatureDataUrl, helv, helvBold);
 
   const out = await pdf.save();
   const { error: upErr } = await supabase.storage
