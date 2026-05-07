@@ -441,9 +441,15 @@ Deno.serve(async (req) => {
     let signedPdfUrl: string | null = null;
     if (doc?.file_path && doc.mime_type?.includes("pdf")) {
       try {
+        // Fetch owner's brand config (for company stamp)
+        const { data: ws } = await supabase
+          .from("workspaces").select("brand_config")
+          .eq("user_id", r.owner_id).maybeSingle();
+        const brandConfig = ws?.brand_config ?? {};
+
         const outPath = `${doc.user_id}/signed/${r.id}.pdf`;
         signedPdfUrl = await buildSignedPdf(
-          supabase, doc.file_path, fieldDefs ?? [], fieldVals, signature_data, outPath,
+          supabase, doc.file_path, fieldDefs ?? [], fieldVals, signature_data, outPath, brandConfig,
         );
         await supabase.from("signature_requests")
           .update({ signed_pdf_path: outPath }).eq("id", r.id);
