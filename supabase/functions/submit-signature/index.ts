@@ -450,6 +450,8 @@ Deno.serve(async (req) => {
           .from("workspaces").select("brand_config")
           .eq("user_id", r.owner_id).maybeSingle();
         const brandConfig = ws?.brand_config ?? {};
+        console.log("[submit-signature] brand_config loaded:", ws ? "yes" : "no",
+          "stamp.enabled:", !!(brandConfig as any)?.stamp?.enabled);
 
         const outPath = `${doc.user_id}/signed/${r.id}.pdf`;
         signedPdfUrl = await buildSignedPdf(
