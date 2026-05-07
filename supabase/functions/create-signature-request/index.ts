@@ -13,7 +13,7 @@ const corsHeaders = {
 // nameservers and Resend cannot verify DNS there). Use a different host such as
 // send.startupforge.fr or the root startupforge.fr. Until your domain is verified
 // in Resend, the default `onboarding@resend.dev` address works for testing.
-const RESEND_FROM = Deno.env.get("RESEND_FROM") ?? "FillAI <onboarding@resend.dev>";
+const RESEND_FROM = "FillAI <noreply@startupforge.fr>";
 const RESEND_GATEWAY = "https://connector-gateway.lovable.dev/resend";
 
 Deno.serve(async (req) => {
