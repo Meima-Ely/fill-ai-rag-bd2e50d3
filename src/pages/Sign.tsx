@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
-import { Loader2, CheckCircle2, AlertCircle, FileText, Pen } from "lucide-react";
+import { Loader2, CheckCircle2, AlertCircle, FileText, Pen, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -13,6 +13,7 @@ interface SigData {
     id: string; signer_name: string; signer_email: string;
     status: string; message: string | null; expires_at: string;
     signature_data: string | null;
+    signed_pdf_url?: string | null;
   };
   document: { name: string; mime_type: string; signed_url: string | null };
 }
