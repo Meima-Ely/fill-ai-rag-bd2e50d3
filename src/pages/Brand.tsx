@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { ImagePlus, Loader2, Save } from "lucide-react";
+import { ImagePlus, Loader2, Save, Pen, Trash2, Stamp } from "lucide-react";
 import { toast } from "sonner";
 
 import { PageHeader } from "@/components/PageHeader";
@@ -8,9 +8,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
 import { useBrand, renderBrandedEmailHtml, type BrandConfig } from "@/hooks/useBrand";
+import { SignaturePad } from "@/components/SignaturePad";
+import { useDefaultSignature } from "@/hooks/useDefaultSignature";
+import { useAuth } from "@/hooks/useAuth";
 
 const FONTS = ["Inter", "DM Sans", "Roboto", "Open Sans", "Lato", "Montserrat", "Poppins", "Source Sans Pro", "Nunito", "Work Sans"];
 
