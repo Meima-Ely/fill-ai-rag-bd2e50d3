@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
-import { Loader2, CheckCircle2, AlertCircle, FileText, Pen } from "lucide-react";
+import { Loader2, CheckCircle2, AlertCircle, FileText, Pen, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -13,6 +13,7 @@ interface SigData {
     id: string; signer_name: string; signer_email: string;
     status: string; message: string | null; expires_at: string;
     signature_data: string | null;
+    signed_pdf_url?: string | null;
   };
   document: { name: string; mime_type: string; signed_url: string | null };
 }
@@ -25,6 +26,7 @@ export default function Sign() {
   const [padOpen, setPadOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [signatureUrl, setSignatureUrl] = useState<string | null>(null);
+  const [signedPdfUrl, setSignedPdfUrl] = useState<string | null>(null);
 
   useEffect(() => {
     if (!token) return;
@@ -38,6 +40,7 @@ export default function Sign() {
         if (!r.ok) throw new Error(j.error || "Failed to load");
         setData(j);
         if (j.request.signature_data) setSignatureUrl(j.request.signature_data);
+        if (j.request.signed_pdf_url) setSignedPdfUrl(j.request.signed_pdf_url);
       } catch (e) {
         setError(e instanceof Error ? e.message : String(e));
       } finally {
@@ -50,10 +53,11 @@ export default function Sign() {
     if (!signatureUrl || !token) return;
     setSubmitting(true);
     try {
-      const { error } = await supabase.functions.invoke("submit-signature", {
+      const { data, error } = await supabase.functions.invoke("submit-signature", {
         body: { token, signature_data: signatureUrl },
       });
       if (error) throw error;
+      if (data?.signed_pdf_url) setSignedPdfUrl(data.signed_pdf_url);
       toast.success("Signature submitted");
       setData((d) => d ? { ...d, request: { ...d.request, status: "signed" } } : d);
     } catch (e) {
@@ -156,11 +160,21 @@ export default function Sign() {
               )}
 
               {isSigned ? (
-                <div className="rounded-lg border border-green-500/30 bg-green-500/10 p-4 text-center">
-                  <CheckCircle2 className="mx-auto mb-2 h-8 w-8 text-green-500" />
-                  <p className="text-sm font-medium">Thanks for signing!</p>
-                  {signatureUrl && (
-                    <img src={signatureUrl} alt="Your signature" className="mx-auto mt-3 max-h-20" />
+                <div className="space-y-3">
+                  <div className="rounded-lg border border-green-500/30 bg-green-500/10 p-4 text-center">
+                    <CheckCircle2 className="mx-auto mb-2 h-8 w-8 text-green-500" />
+                    <p className="text-sm font-medium">Thanks for signing!</p>
+                    {signatureUrl && (
+                      <img src={signatureUrl} alt="Your signature" className="mx-auto mt-3 max-h-20" />
+                    )}
+                  </div>
+                  {signedPdfUrl && (
+                    <Button asChild className="w-full">
+                      <a href={signedPdfUrl} target="_blank" rel="noopener noreferrer" download>
+                        <Download className="mr-2 h-4 w-4" />
+                        Download signed document
+                      </a>
+                    </Button>
                   )}
                 </div>
               ) : isExpired ? (
