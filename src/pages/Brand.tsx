@@ -38,6 +38,12 @@ export default function Brand() {
   function updateStamp(patch: Partial<NonNullable<BrandConfig["stamp"]>>) {
     setBrand({ ...brand, stamp: { ...(brand.stamp || {}), ...patch } });
   }
+  async function updateStampAndSave(patch: Partial<NonNullable<BrandConfig["stamp"]>>) {
+    const next = { ...brand, stamp: { ...(brand.stamp || {}), ...patch } };
+    setBrand(next);
+    try { await save(next); toast.success("Stamp updated"); }
+    catch (e: any) { toast.error(e.message || "Save failed"); }
+  }
 
   async function onStampImage(file: File) {
     setStampUploading(true);
@@ -90,7 +96,7 @@ export default function Brand() {
   const previewHtml = renderBrandedEmailHtml(previewInner, brand);
 
   return (
-    <div>
+    <div className="pb-24">
       <PageHeader title="Brand Configuration" description="Logo, colors and company info applied to AI-generated emails." />
 
       <div className="grid gap-4 lg:grid-cols-2">
@@ -222,7 +228,7 @@ export default function Brand() {
               </div>
               <Switch
                 checked={!!brand.stamp?.enabled}
-                onCheckedChange={(v) => updateStamp({ enabled: v })}
+                onCheckedChange={(v) => updateStampAndSave({ enabled: v })}
               />
             </div>
 
@@ -303,6 +309,15 @@ export default function Brand() {
             <StampPreview brand={brand} />
           </CardContent>
         </Card>
+      </div>
+
+      <div className="fixed bottom-0 left-0 right-0 z-40 border-t border-border bg-background/95 p-3 backdrop-blur md:left-64">
+        <div className="mx-auto flex max-w-5xl justify-end">
+          <Button onClick={onSave} disabled={saving} size="lg">
+            {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+            Save brand
+          </Button>
+        </div>
       </div>
 
       <SignaturePad
