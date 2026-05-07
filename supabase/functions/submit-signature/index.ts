@@ -511,6 +511,8 @@ Deno.serve(async (req) => {
     const missing: string[] = [];
     for (const f of fieldDefs ?? []) {
       if (!f.required) continue;
+      // Signature-typed fields are satisfied by signature_data / company stamp, not text values.
+      if ((f.field_type ?? "").toLowerCase() === "signature") continue;
       const v = fieldVals[f.id] ?? fieldVals[f.acro_field_name ?? ""] ?? fieldVals[f.field_name] ?? f.value;
       if (v == null || String(v).trim() === "") missing.push(f.field_name);
     }
