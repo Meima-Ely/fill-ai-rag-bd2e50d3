@@ -14,6 +14,15 @@ export type BrandConfig = {
   siret?: string;
   legal_mentions?: string;
   social_links?: { linkedin?: string; twitter?: string; instagram?: string; facebook?: string };
+  stamp?: {
+    enabled?: boolean;
+    image_url?: string;
+    show_company_name?: boolean;
+    show_logo?: boolean;
+    shape?: "round" | "rect";
+    color?: string;
+    text?: string;
+  };
 };
 
 export const DEFAULT_BRAND: BrandConfig = {

@@ -172,9 +172,8 @@ export function SignaturePad({
     setSaving(true);
     try {
       if (saveToProfile && user) {
-        await supabase.from("user_signatures").insert({
-          user_id: user.id, kind: tab, data_url: dataUrl, is_default: true,
-        });
+        const { saveDefaultSignature } = await import("@/hooks/useDefaultSignature");
+        await saveDefaultSignature(user.id, tab, dataUrl);
       }
       onAdopt(dataUrl);
       onOpenChange(false);
