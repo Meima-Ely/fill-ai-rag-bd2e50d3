@@ -439,14 +439,14 @@ async function buildSignedPdf(
   const helv = await pdf.embedFont(StandardFonts.Helvetica);
   const helvBold = await pdf.embedFont(StandardFonts.HelveticaBold);
 
-  // Fill normal text/date/etc fields first
+  // Place signature widgets BEFORE filling text fields, because fillFields flattens
+  // the form and destroys widget rectangles.
+  await applySignatureFields(pdf, fieldDefs, brandConfig, signatureDataUrl, helv, helvBold);
+
   if (fieldDefs.length > 0 && Object.keys(fieldValues).length > 0) {
     const filled = await fillFields(pdf, fieldDefs, fieldValues, helv);
     console.log(`[submit-signature] filled ${filled} fields`);
   }
-
-  // Then place signature widgets (signer + company stamp) inside the actual AcroForm rects
-  await applySignatureFields(pdf, fieldDefs, brandConfig, signatureDataUrl, helv, helvBold);
 
   const out = await pdf.save();
   const { error: upErr } = await supabase.storage
