@@ -93,6 +93,21 @@ async function fillFields(
   console.log("[submit-signature] matched acro fields:", JSON.stringify(matched));
   console.log("[submit-signature] unmatched:", JSON.stringify(unmatched));
 
+  // Positional fallback: when acro_field_name mapping fails entirely, align by order
+  if (valueByAcro.size === 0 && formFields.length > 0) {
+    const fieldDefsWithValues = fieldDefs.filter((f: any) => {
+      const v = fieldValues[f.id] ?? fieldValues[f.field_name];
+      return v != null && v !== "";
+    });
+    formFields.forEach((ff: any, index: number) => {
+      const def = fieldDefsWithValues[index];
+      if (!def) return;
+      const v = fieldValues[def.id] ?? fieldValues[def.field_name];
+      if (v) valueByAcro.set(ff.getName(), String(v));
+    });
+    console.log("[submit-signature] positional fallback mapped:", JSON.stringify([...valueByAcro.entries()]));
+  }
+
   if (form && valueByAcro.size > 0) {
     for (const [name, value] of valueByAcro.entries()) {
       try {
