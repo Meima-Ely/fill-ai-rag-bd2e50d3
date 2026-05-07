@@ -44,6 +44,8 @@ export default function Sign() {
   const [signedPdfUrl, setSignedPdfUrl] = useState<string | null>(null);
   const [step, setStep] = useState<"fill" | "sign">("sign");
   const [fieldValues, setFieldValues] = useState<Record<string, string>>({});
+  const [authedUserId, setAuthedUserId] = useState<string | null>(null);
+  const [hasSavedSignature, setHasSavedSignature] = useState(false);
 
   useEffect(() => {
     if (!token) return;
@@ -64,6 +66,24 @@ export default function Sign() {
         setFieldValues(initial);
         if (fields.length > 0 && j.request.status !== "signed") setStep("fill");
         else setStep("sign");
+
+        // Try to load saved signature for authenticated visitor
+        const { data: u } = await supabase.auth.getUser();
+        if (u.user && j.request.status !== "signed") {
+          setAuthedUserId(u.user.id);
+          const { data: sig } = await supabase
+            .from("user_signatures")
+            .select("data_url")
+            .eq("user_id", u.user.id)
+            .eq("is_default", true)
+            .order("created_at", { ascending: false })
+            .limit(1)
+            .maybeSingle();
+          if (sig?.data_url && !j.request.signature_data) {
+            setSignatureUrl(sig.data_url);
+            setHasSavedSignature(true);
+          }
+        }
       } catch (e) {
         setError(e instanceof Error ? e.message : String(e));
       } finally {
