@@ -26,6 +26,7 @@ export default function Sign() {
   const [padOpen, setPadOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [signatureUrl, setSignatureUrl] = useState<string | null>(null);
+  const [signedPdfUrl, setSignedPdfUrl] = useState<string | null>(null);
 
   useEffect(() => {
     if (!token) return;
@@ -39,6 +40,7 @@ export default function Sign() {
         if (!r.ok) throw new Error(j.error || "Failed to load");
         setData(j);
         if (j.request.signature_data) setSignatureUrl(j.request.signature_data);
+        if (j.request.signed_pdf_url) setSignedPdfUrl(j.request.signed_pdf_url);
       } catch (e) {
         setError(e instanceof Error ? e.message : String(e));
       } finally {
@@ -51,10 +53,11 @@ export default function Sign() {
     if (!signatureUrl || !token) return;
     setSubmitting(true);
     try {
-      const { error } = await supabase.functions.invoke("submit-signature", {
+      const { data, error } = await supabase.functions.invoke("submit-signature", {
         body: { token, signature_data: signatureUrl },
       });
       if (error) throw error;
+      if (data?.signed_pdf_url) setSignedPdfUrl(data.signed_pdf_url);
       toast.success("Signature submitted");
       setData((d) => d ? { ...d, request: { ...d.request, status: "signed" } } : d);
     } catch (e) {
