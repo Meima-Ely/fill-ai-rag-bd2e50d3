@@ -163,6 +163,9 @@ function buildServer(ctx: { userId: string; jwt: string }) {
     },
   });
 
+  return server;
+}
+
 const app = new Hono();
 
 app.options("/*", (c) => new Response(null, { headers: corsHeaders }));
@@ -177,11 +180,12 @@ app.all("/*", async (c) => {
   }
   const server = buildServer(auth);
   const transport = new StreamableHttpTransport();
-  const res = await transport.handleRequest(c.req.raw, server);
-  // Merge CORS headers
+  const httpHandler = transport.bind(server);
+  const res = await httpHandler(c.req.raw);
   const headers = new Headers(res.headers);
   for (const [k, v] of Object.entries(corsHeaders)) headers.set(k, v);
   return new Response(res.body, { status: res.status, headers });
 });
 
 Deno.serve(app.fetch);
+
