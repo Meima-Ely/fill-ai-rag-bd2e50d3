@@ -160,11 +160,21 @@ export default function Sign() {
               )}
 
               {isSigned ? (
-                <div className="rounded-lg border border-green-500/30 bg-green-500/10 p-4 text-center">
-                  <CheckCircle2 className="mx-auto mb-2 h-8 w-8 text-green-500" />
-                  <p className="text-sm font-medium">Thanks for signing!</p>
-                  {signatureUrl && (
-                    <img src={signatureUrl} alt="Your signature" className="mx-auto mt-3 max-h-20" />
+                <div className="space-y-3">
+                  <div className="rounded-lg border border-green-500/30 bg-green-500/10 p-4 text-center">
+                    <CheckCircle2 className="mx-auto mb-2 h-8 w-8 text-green-500" />
+                    <p className="text-sm font-medium">Thanks for signing!</p>
+                    {signatureUrl && (
+                      <img src={signatureUrl} alt="Your signature" className="mx-auto mt-3 max-h-20" />
+                    )}
+                  </div>
+                  {signedPdfUrl && (
+                    <Button asChild className="w-full">
+                      <a href={signedPdfUrl} target="_blank" rel="noopener noreferrer" download>
+                        <Download className="mr-2 h-4 w-4" />
+                        Download signed document
+                      </a>
+                    </Button>
                   )}
                 </div>
               ) : isExpired ? (
