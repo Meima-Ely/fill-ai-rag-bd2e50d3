@@ -1,47 +1,20 @@
-# Fix: signatures covered by flattened empty text widgets
+## Plan
 
-## Root cause
-`generate-template` creates EVERY field (including the two signature ones) as a `PDFTextField` with a light-blue background and 1px border. In `submit-signature`:
+The MCP edge function itself is correct — it's deployed at `https://fohulvlhlsqbszmyczit.supabase.co/functions/v1/mcp`. The "HTML response" issue happens when users mistakenly point n8n / Claude / Cursor at the app URL (e.g. `https://fill-ai-rag.lovable.app/mcp`), which hits the SPA and returns `index.html`.
 
-1. `applySignatureFields` draws the signer image and company stamp directly on the page content stream.
-2. `fillFields` then calls `form.updateFieldAppearances()` + `form.flatten()`.
-3. Flatten paints the empty text-widget appearance (border + bg) for `field_5` and `field_6` ON TOP of the signature/stamp pixels we just drew.
+Fix: surface the correct endpoint URL prominently in the Workspace → MCP Access card so users copy the right one.
 
-Logs confirm signer/company were drawn (`signer drawn=1 company drawn=1`) — they're just visually covered.
+### Changes
 
-## Fix in `supabase/functions/submit-signature/index.ts`
+**`src/pages/Workspace.tsx`** — In the MCP Access card, add a read-only "Endpoint URL" field above the token generator:
 
-Replace `applySignatureFields` with two functions and re-order the pipeline:
+- Label: `Endpoint URL`
+- Value: `https://fohulvlhlsqbszmyczit.supabase.co/functions/v1/mcp` (read-only `<Input>`, monospaced)
+- Copy button (reuse existing `Copy` icon + `navigator.clipboard.writeText` + `toast.success("Copied")` pattern already used for the API key)
+- Helper text below: *"Use this URL in n8n, Claude Desktop, Cursor, or any MCP client. Do NOT use your app domain — that returns the web UI, not JSON-RPC."*
 
-### 1. `collectSignaturePlacements(pdf, fieldDefs, stampEnabled): SigPlacement[]`
-- Same matching logic as today (acro_field_name → index fallback).
-- Same classification + auto-classify-last-as-company safety.
-- After capturing each widget's `{pageIndex, rect, target}`, **call `form.removeField(ff)`** on the matched signature field. This prevents flatten from painting its empty appearance over the area.
-- Return the placements array (rects are absolute page coords, independent of the form).
+No changes to the edge function — it already lives at the correct path. No DB or backend changes.
 
-### 2. `drawSignaturePlacements(pdf, placements, brand, signatureDataUrl, helv, helvBold)`
-- Identical drawing loop to current code (drawStamp / drawSignerSignature).
-- Includes the existing fallback (bottom-right last page if signerDrawn === 0).
-
-### 3. Re-order `buildSignedPdf`
-```text
-1. Load PDF + fonts
-2. placements = collectSignaturePlacements(...)   // also removes widgets
-3. fillFields(...)                                 // updates appearances + flattens text fields
-4. drawSignaturePlacements(...)                    // draws AFTER flatten → cannot be covered
-5. pdf.save() + upload
-```
-
-## Why this works
-- Removing the signature fields from the form before `flatten()` means flatten has nothing to paint at those rectangles.
-- Drawing after flatten guarantees the signature/stamp pixels sit on top of any flattened content.
-- Rect coordinates were captured before removal, so we still know exactly where to draw.
-
-## Out of scope
-- No DB changes.
-- No `generate-template` changes (the transparent-widget belt-and-braces from the prior message is unnecessary once removal works).
-- No frontend changes.
-
-## Files touched
-- `supabase/functions/submit-signature/index.ts` (only)
-- Deploy `submit-signature` after edits.
+### Notes
+- URL is hardcoded (matches the value in `docs/MCP.md`); no need to derive from env since `VITE_SUPABASE_URL` would require string interpolation and the project ref is stable.
+- No new dependencies.
