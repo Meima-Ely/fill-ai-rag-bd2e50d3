@@ -307,6 +307,8 @@ export default function Brand() {
             </div>
 
             <StampPreview brand={brand} />
+          </CardContent>
+        </Card>
       </div>
 
       <div className="fixed bottom-0 left-0 right-0 z-40 border-t border-border bg-background/95 p-3 backdrop-blur md:left-64">
