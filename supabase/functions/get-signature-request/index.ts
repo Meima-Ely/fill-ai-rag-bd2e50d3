@@ -43,6 +43,13 @@ Deno.serve(async (req) => {
     const { data: doc } = await supabase
       .from("documents").select("name, file_path, mime_type").eq("id", r.document_id).single();
 
+    const { data: fields } = await supabase
+      .from("document_fields")
+      .select("id, field_name, field_type, required, value, page_number, acro_field_name")
+      .eq("document_id", r.document_id)
+      .order("page_number", { ascending: true })
+      .order("created_at", { ascending: true });
+
     let signedUrl: string | null = null;
     if (doc?.file_path) {
       const { data: signed } = await supabase.storage
@@ -60,6 +67,7 @@ Deno.serve(async (req) => {
     return new Response(JSON.stringify({
       request: { ...r, signed_pdf_url: signedPdfUrl },
       document: { name: doc?.name, mime_type: doc?.mime_type, signed_url: signedUrl },
+      fields: fields ?? [],
     }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
