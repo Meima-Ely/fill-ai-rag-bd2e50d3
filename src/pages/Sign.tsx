@@ -349,8 +349,8 @@ export default function Sign() {
         open={padOpen}
         onOpenChange={setPadOpen}
         defaultName={request.signer_name}
-        saveToProfile={false}
-        onAdopt={(url) => setSignatureUrl(url)}
+        saveToProfile={!!authedUserId}
+        onAdopt={(url) => { setSignatureUrl(url); setHasSavedSignature(false); }}
       />
     </div>
   );
