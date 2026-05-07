@@ -70,8 +70,7 @@ function buildServer(ctx: { userId: string; jwt: string }) {
   const server = new McpServer({ name: "fillai-mcp", version: "1.0.0" });
   const admin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
 
-  server.tool({
-    name: "list_documents",
+  server.tool("list_documents", {
     description: "List documents owned by the authenticated user",
     inputSchema: {
       type: "object",
@@ -89,8 +88,7 @@ function buildServer(ctx: { userId: string; jwt: string }) {
     },
   });
 
-  server.tool({
-    name: "analyze_document",
+  server.tool("analyze_document", {
     description: "Detect fillable fields in a previously uploaded document",
     inputSchema: {
       type: "object",
@@ -103,8 +101,7 @@ function buildServer(ctx: { userId: string; jwt: string }) {
     },
   });
 
-  server.tool({
-    name: "fill_document",
+  server.tool("fill_document", {
     description: "Auto-fill a document's fields using user profile + RAG memory",
     inputSchema: {
       type: "object",
@@ -117,8 +114,7 @@ function buildServer(ctx: { userId: string; jwt: string }) {
     },
   });
 
-  server.tool({
-    name: "search_rag",
+  server.tool("search_rag", {
     description: "Search the user's RAG memory (sources, prior documents)",
     inputSchema: {
       type: "object",
@@ -131,8 +127,7 @@ function buildServer(ctx: { userId: string; jwt: string }) {
     },
   });
 
-  server.tool({
-    name: "create_signature_request",
+  server.tool("create_signature_request", {
     description: "Send a signature request to a recipient for a document",
     inputSchema: {
       type: "object",
@@ -150,8 +145,7 @@ function buildServer(ctx: { userId: string; jwt: string }) {
     },
   });
 
-  server.tool({
-    name: "send_email",
+  server.tool("send_email", {
     description: "Send an email through the user's configured provider",
     inputSchema: {
       type: "object",
@@ -186,11 +180,12 @@ app.all("/*", async (c) => {
   }
   const server = buildServer(auth);
   const transport = new StreamableHttpTransport();
-  const res = await transport.handleRequest(c.req.raw, server);
-  // Merge CORS headers
+  const httpHandler = transport.bind(server);
+  const res = await httpHandler(c.req.raw);
   const headers = new Headers(res.headers);
   for (const [k, v] of Object.entries(corsHeaders)) headers.set(k, v);
   return new Response(res.body, { status: res.status, headers });
 });
 
 Deno.serve(app.fetch);
+

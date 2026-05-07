@@ -1,20 +1,35 @@
-## Plan
+## Root cause
 
-The MCP edge function itself is correct — it's deployed at `https://fohulvlhlsqbszmyczit.supabase.co/functions/v1/mcp`. The "HTML response" issue happens when users mistakenly point n8n / Claude / Cursor at the app URL (e.g. `https://fill-ai-rag.lovable.app/mcp`), which hits the SPA and returns `index.html`.
+Edge function logs show:
+```
+TypeError: Cannot read properties of undefined (reading 'inputSchema')
+    at McpServer.tool (mcp-lite/0.10.0/dist/index.js:726:61)
+    at buildServer (mcp/index.ts:85)
+```
 
-Fix: surface the correct endpoint URL prominently in the Workspace → MCP Access card so users copy the right one.
+`mcp-lite@0.10` changed the `tool()` signature. Current code calls:
+```ts
+server.tool({ name: "list_documents", description, inputSchema, handler })
+```
+But v0.10 expects:
+```ts
+server.tool("list_documents", { description, inputSchema, handler })
+```
+The library reads `arguments[1].inputSchema`, which is `undefined` → 500.
 
-### Changes
+The transport API also changed: `transport.handleRequest(req, server)` → `transport.bind(server)(req)`.
 
-**`src/pages/Workspace.tsx`** — In the MCP Access card, add a read-only "Endpoint URL" field above the token generator:
+## Fix
 
-- Label: `Endpoint URL`
-- Value: `https://fohulvlhlsqbszmyczit.supabase.co/functions/v1/mcp` (read-only `<Input>`, monospaced)
-- Copy button (reuse existing `Copy` icon + `navigator.clipboard.writeText` + `toast.success("Copied")` pattern already used for the API key)
-- Helper text below: *"Use this URL in n8n, Claude Desktop, Cursor, or any MCP client. Do NOT use your app domain — that returns the web UI, not JSON-RPC."*
+**`supabase/functions/mcp/index.ts`**:
 
-No changes to the edge function — it already lives at the correct path. No DB or backend changes.
+1. Convert all 6 `server.tool({ name, ... })` calls to `server.tool(name, { ... })` form (list_documents, analyze_document, fill_document, search_rag, create_signature_request, send_email).
+2. Replace transport invocation in the `app.all("/*")` handler:
+   ```ts
+   const transport = new StreamableHttpTransport();
+   const httpHandler = transport.bind(server);
+   const res = await httpHandler(c.req.raw);
+   ```
+3. Keep CORS merge and auth logic unchanged.
 
-### Notes
-- URL is hardcoded (matches the value in `docs/MCP.md`); no need to derive from env since `VITE_SUPABASE_URL` would require string interpolation and the project ref is stable.
-- No new dependencies.
+No DB, config, or frontend changes needed. After edit, deploy `mcp` and verify with a `tools/list` curl.
