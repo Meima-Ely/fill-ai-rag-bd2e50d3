@@ -175,7 +175,142 @@ export default function Brand() {
             </div>
           </CardContent>
         </Card>
+
+        <Card>
+          <CardContent className="space-y-4 p-6">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="flex items-center text-base font-semibold">
+                  <Pen className="mr-2 h-4 w-4" /> My signature
+                </h3>
+                <p className="text-xs text-muted-foreground">
+                  Draw, type or upload your personal signature. It will be reused automatically when you sign documents.
+                </p>
+              </div>
+            </div>
+            <div className="flex h-32 items-center justify-center rounded-lg border-2 border-dashed border-border bg-muted/30">
+              {signature ? (
+                <img src={signature.data_url} alt="Saved signature" className="max-h-24 object-contain" />
+              ) : (
+                <span className="text-sm text-muted-foreground">No signature saved yet</span>
+              )}
+            </div>
+            <div className="flex gap-2">
+              <Button variant="outline" className="flex-1" onClick={() => setPadOpen(true)} disabled={!user}>
+                <Pen className="mr-2 h-4 w-4" />
+                {signature ? "Replace signature" : "Create signature"}
+              </Button>
+              {signature && (
+                <Button variant="ghost" onClick={async () => { await removeSig(); toast.success("Signature deleted"); }}>
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="space-y-4 p-6">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="flex items-center text-base font-semibold">
+                  <Stamp className="mr-2 h-4 w-4" /> Company stamp (Cachet)
+                </h3>
+                <p className="text-xs text-muted-foreground">
+                  Auto-applied to fields named "Signature Entreprise" on signed PDFs.
+                </p>
+              </div>
+              <Switch
+                checked={!!brand.stamp?.enabled}
+                onCheckedChange={(v) => updateStamp({ enabled: v })}
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label className="text-xs">Shape</Label>
+                <Select
+                  value={brand.stamp?.shape || "round"}
+                  onValueChange={(v) => updateStamp({ shape: v as "round" | "rect" })}
+                >
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="round">Round</SelectItem>
+                    <SelectItem value="rect">Rectangle</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <ColorField
+                label="Stamp color"
+                value={brand.stamp?.color || brand.primary_color || "#0070e8"}
+                onChange={(v) => updateStamp({ color: v })}
+              />
+            </div>
+
+            <Field
+              label="Stamp text (optional, defaults to company name)"
+              value={brand.stamp?.text}
+              onChange={(v) => updateStamp({ text: v })}
+            />
+
+            <div className="flex items-center gap-4 text-sm">
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={brand.stamp?.show_logo ?? true}
+                  onChange={(e) => updateStamp({ show_logo: e.target.checked })}
+                />
+                Include logo
+              </label>
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={brand.stamp?.show_company_name ?? true}
+                  onChange={(e) => updateStamp({ show_company_name: e.target.checked })}
+                />
+                Include company name
+              </label>
+            </div>
+
+            <div>
+              <Label className="text-xs">Custom stamp image (optional, overrides above)</Label>
+              <div
+                onClick={() => stampRef.current?.click()}
+                className="mt-1 flex h-32 cursor-pointer items-center justify-center rounded-lg border-2 border-dashed border-border bg-muted/30 text-muted-foreground hover:bg-muted/50"
+              >
+                {stampUploading ? (
+                  <Loader2 className="h-5 w-5 animate-spin" />
+                ) : brand.stamp?.image_url ? (
+                  <img src={brand.stamp.image_url} alt="stamp" className="max-h-24" />
+                ) : (
+                  <span className="flex items-center"><ImagePlus className="mr-2 h-5 w-5" />Upload stamp image</span>
+                )}
+              </div>
+              <input
+                ref={stampRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => e.target.files?.[0] && onStampImage(e.target.files[0])}
+              />
+              {brand.stamp?.image_url && (
+                <Button variant="ghost" size="sm" className="mt-2" onClick={() => updateStamp({ image_url: undefined })}>
+                  <Trash2 className="mr-1 h-3.5 w-3.5" /> Remove image
+                </Button>
+              )}
+            </div>
+
+            <StampPreview brand={brand} />
+          </CardContent>
+        </Card>
       </div>
+
+      <SignaturePad
+        open={padOpen}
+        onOpenChange={setPadOpen}
+        saveToProfile
+        onAdopt={() => { reloadSig(); }}
+      />
     </div>
   );
 }
