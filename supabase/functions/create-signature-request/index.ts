@@ -1,9 +1,20 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import * as React from "npm:react@18.3.1";
+import { renderAsync } from "npm:@react-email/components@0.0.22";
+import { template as signatureRequestTemplate } from "../_shared/transactional-email-templates/signature-request.tsx";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
+
+// Sender for Resend. To send from your own domain, verify it in Resend
+// (do NOT use notify.startupforge.fr — that subdomain is delegated to Lovable's
+// nameservers and Resend cannot verify DNS there). Use a different host such as
+// send.startupforge.fr or the root startupforge.fr. Until your domain is verified
+// in Resend, the default `onboarding@resend.dev` address works for testing.
+const RESEND_FROM = Deno.env.get("RESEND_FROM") ?? "FillAI <onboarding@resend.dev>";
+const RESEND_GATEWAY = "https://connector-gateway.lovable.dev/resend";
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -67,65 +78,97 @@ Deno.serve(async (req) => {
     const APP_URL = "https://preview--fill-ai-rag.lovable.app";
     const signUrl = `${APP_URL}/sign/${token}`;
 
-    console.log(`[create-signature-request] Recipient email: ${signer_email}`);
+    console.log(`[create-signature-request] Recipient: ${signer_email}`);
     console.log(`[create-signature-request] Sign URL: ${signUrl}`);
     console.log(`[create-signature-request] Document: ${doc.name} (id: ${doc.id})`);
 
     let emailWarning: string | null = null;
     let emailLogId: string | null = null;
+    let resendMessageId: string | null = null;
+
     try {
-      // Call send-transactional-email directly via fetch so we can read the
-      // actual response body (functions.invoke swallows it on non-2xx).
-      const sendUrl = `${Deno.env.get("SUPABASE_URL")}/functions/v1/send-transactional-email`;
-      const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-      const resp = await fetch(sendUrl, {
+      const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
+      const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
+      if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY is not configured");
+      if (!RESEND_API_KEY) throw new Error("RESEND_API_KEY is not configured");
+
+      const templateData = {
+        signerName: signer_name,
+        senderName: user.email ?? "A FillAI user",
+        documentName: doc.name,
+        message: message ?? null,
+        signUrl,
+      };
+      const html = await renderAsync(
+        React.createElement(signatureRequestTemplate.component, templateData),
+      );
+      const text = await renderAsync(
+        React.createElement(signatureRequestTemplate.component, templateData),
+        { plainText: true },
+      );
+      const subject = typeof signatureRequestTemplate.subject === "function"
+        ? signatureRequestTemplate.subject(templateData)
+        : signatureRequestTemplate.subject;
+
+      const resp = await fetch(`${RESEND_GATEWAY}/emails`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${serviceKey}`,
-          apikey: serviceKey,
+          Authorization: `Bearer ${LOVABLE_API_KEY}`,
+          "X-Connection-Api-Key": RESEND_API_KEY,
         },
         body: JSON.stringify({
-          templateName: "signature-request",
-          recipientEmail: signer_email,
-          idempotencyKey: `sig-request-${req_row.id}`,
-          templateData: {
-            signerName: signer_name,
-            senderName: user.email ?? "A FillAI user",
-            documentName: doc.name,
-            message: message ?? null,
-            signUrl,
-          },
+          from: RESEND_FROM,
+          to: [signer_email],
+          subject,
+          html,
+          text,
         }),
       });
       const respText = await resp.text();
       if (!resp.ok) {
-        console.error(`[create-signature-request] send-transactional-email ${resp.status}: ${respText}`);
-        throw new Error(`send-transactional-email ${resp.status}: ${respText}`);
+        console.error(`[create-signature-request] Resend ${resp.status}: ${respText}`);
+        throw new Error(`Resend ${resp.status}: ${respText}`);
       }
-      console.log("[create-signature-request] Email enqueued:", respText);
+      let parsed: any = null;
+      try { parsed = JSON.parse(respText); } catch { /* ignore */ }
+      resendMessageId = parsed?.id ?? null;
+      console.log(`[create-signature-request] Resend message id: ${resendMessageId}`);
 
-      // Look up the email_send_log row by recipient + template (latest)
+      // Mirror to email_send_log so existing tracking UI stays consistent.
       const { data: logRow } = await supabase
         .from("email_send_log")
-        .select("id, message_id, status")
-        .eq("recipient_email", signer_email)
-        .eq("template_name", "signature-request")
-        .order("created_at", { ascending: false })
-        .limit(1)
+        .insert({
+          message_id: resendMessageId ?? crypto.randomUUID(),
+          template_name: "signature-request",
+          recipient_email: signer_email,
+          status: "sent",
+        })
+        .select("id")
         .maybeSingle();
-      if (logRow) {
-        emailLogId = logRow.id;
-        console.log(`[create-signature-request] email_send_log id: ${logRow.id} status: ${logRow.status} message_id: ${logRow.message_id}`);
-      }
+      if (logRow) emailLogId = logRow.id;
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       console.error("[create-signature-request] Email send failed:", msg);
       emailWarning = msg;
+      await supabase.from("email_send_log").insert({
+        message_id: crypto.randomUUID(),
+        template_name: "signature-request",
+        recipient_email: signer_email,
+        status: "failed",
+        error_message: msg,
+      });
     }
 
     return new Response(
-      JSON.stringify({ ok: true, request: req_row, sign_url: signUrl, email_log_id: emailLogId, email_warning: emailWarning }),
+      JSON.stringify({
+        ok: true,
+        request: req_row,
+        sign_url: signUrl,
+        email_log_id: emailLogId,
+        resend_message_id: resendMessageId,
+        email_warning: emailWarning,
+      }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" } },
     );
   } catch (e) {
