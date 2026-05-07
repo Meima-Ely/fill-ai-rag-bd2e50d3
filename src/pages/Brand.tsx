@@ -228,7 +228,7 @@ export default function Brand() {
               </div>
               <Switch
                 checked={!!brand.stamp?.enabled}
-                onCheckedChange={(v) => updateStamp({ enabled: v })}
+                onCheckedChange={(v) => updateStampAndSave({ enabled: v })}
               />
             </div>
 
