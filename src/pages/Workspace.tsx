@@ -63,7 +63,7 @@ export default function Workspace() {
 
   async function revokeMcp(id: string) {
     const { error } = await supabase.from("mcp_tokens").update({ revoked_at: new Date().toISOString() }).eq("id", id);
-    if (error) toast.error(error.message); else { toast.success("Token revoked"); ws && loadMcp(ws.id); }
+    if (error) toast.error(error.message); else { toast.success("Jeton révoqué"); ws && loadMcp(ws.id); }
   }
 
   async function load() {
@@ -95,7 +95,7 @@ export default function Workspace() {
     if (!data) {
       const { data: created, error: insErr } = await supabase
         .from("workspaces")
-        .insert({ user_id: u.user.id, name: "My workspace" })
+        .insert({ user_id: u.user.id, name: "Mon espace de travail" })
         .select("id,name,plan,api_key,logo_url")
         .single();
       if (insErr) { toast.error(insErr.message); return; }
@@ -111,7 +111,7 @@ export default function Workspace() {
     setSaving(true);
     const { error } = await supabase.from("workspaces").update({ name }).eq("id", ws.id);
     setSaving(false);
-    if (error) toast.error(error.message); else { toast.success("Saved"); setWs({ ...ws, name }); }
+    if (error) toast.error(error.message); else { toast.success("Enregistré"); setWs({ ...ws, name }); }
   }
 
   async function regenerateKey() {
@@ -119,27 +119,27 @@ export default function Workspace() {
     const newKey = crypto.randomUUID().replace(/-/g, "") + crypto.randomUUID().replace(/-/g, "");
     const { error } = await supabase.from("workspaces").update({ api_key: newKey }).eq("id", ws.id);
     if (error) toast.error(error.message);
-    else { setWs({ ...ws, api_key: newKey }); toast.success("API key regenerated"); }
+    else { setWs({ ...ws, api_key: newKey }); toast.success("Clé API régénérée"); }
   }
 
   async function deleteWorkspace() {
     if (!ws) return;
     const { error } = await supabase.from("workspaces").delete().eq("id", ws.id);
-    if (error) toast.error(error.message); else { toast.success("Workspace deleted"); load(); }
+    if (error) toast.error(error.message); else { toast.success("Espace de travail supprimé"); load(); }
   }
 
-  if (!ws) return <div className="p-6 text-muted-foreground">Loading…</div>;
+  if (!ws) return <div className="p-6 text-muted-foreground">Chargement…</div>;
 
   const masked = showKey ? ws.api_key : ws.api_key.slice(0, 6) + "•".repeat(20) + ws.api_key.slice(-4);
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Workspace Settings" description="General configuration for your workspace." />
+      <PageHeader title="Paramètres de l'espace de travail" description="Configuration générale de ton espace de travail." />
 
       <Card>
         <CardContent className="grid gap-4 p-6 sm:grid-cols-2">
           <div className="space-y-2">
-            <Label>Workspace name</Label>
+            <Label>Nom de l'espace de travail</Label>
             <Input value={name} onChange={(e) => setName(e.target.value)} />
           </div>
           <div className="space-y-2">
@@ -149,7 +149,7 @@ export default function Workspace() {
           <div className="sm:col-span-2">
             <Button onClick={save} disabled={saving}>
               {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
-              Save changes
+              Enregistrer
             </Button>
           </div>
         </CardContent>
@@ -157,18 +157,18 @@ export default function Workspace() {
 
       <Card>
         <CardContent className="space-y-3 p-6">
-          <Label>API key</Label>
+          <Label>Clé API</Label>
           <div className="flex gap-2">
             <Input value={masked} readOnly className="font-mono text-sm" />
-            <Button variant="outline" onClick={() => setShowKey(!showKey)}>{showKey ? "Hide" : "Show"}</Button>
-            <Button variant="outline" onClick={() => { navigator.clipboard.writeText(ws.api_key); toast.success("Copied"); }}>
+            <Button variant="outline" onClick={() => setShowKey(!showKey)}>{showKey ? "Masquer" : "Afficher"}</Button>
+            <Button variant="outline" onClick={() => { navigator.clipboard.writeText(ws.api_key); toast.success("Copié"); }}>
               <Copy className="h-4 w-4" />
             </Button>
             <Button variant="outline" onClick={regenerateKey}>
-              <RefreshCw className="h-4 w-4 mr-2" /> Regenerate
+              <RefreshCw className="h-4 w-4 mr-2" /> Régénérer
             </Button>
           </div>
-          <p className="text-xs text-muted-foreground">Use this key for programmatic access via the API.</p>
+          <p className="text-xs text-muted-foreground">Utilise cette clé pour l'accès programmatique via l'API.</p>
         </CardContent>
       </Card>
 
@@ -177,15 +177,15 @@ export default function Workspace() {
       <Card>
         <CardContent className="space-y-4 p-6">
           <div>
-            <h3 className="text-base font-semibold flex items-center gap-2"><KeyRound className="h-4 w-4" /> MCP Access</h3>
+            <h3 className="text-base font-semibold flex items-center gap-2"><KeyRound className="h-4 w-4" /> Accès MCP</h3>
             <p className="text-sm text-muted-foreground">
-              Generate tokens to connect FillAI to AI agents (Claude Desktop, Cursor, ChatGPT).
-              <Link to="/docs/mcp" className="ml-1 underline">Read the docs</Link>.
+              Génère des jetons pour connecter FillAI à des agents IA (Claude Desktop, Cursor, ChatGPT).
+              <Link to="/docs/mcp" className="ml-1 underline">Lire la documentation</Link>.
             </p>
           </div>
 
           <div className="space-y-2">
-            <Label>Endpoint URL</Label>
+            <Label>URL du point d'accès</Label>
             <div className="flex gap-2">
               <Input
                 value="https://fohulvlhlsqbszmyczit.supabase.co/functions/v1/mcp"
@@ -196,35 +196,35 @@ export default function Workspace() {
                 variant="outline"
                 onClick={() => {
                   navigator.clipboard.writeText("https://fohulvlhlsqbszmyczit.supabase.co/functions/v1/mcp");
-                  toast.success("Copied");
+                  toast.success("Copié");
                 }}
               >
                 <Copy className="h-4 w-4" />
               </Button>
             </div>
             <p className="text-xs text-muted-foreground">
-              Use this URL in n8n, Claude Desktop, Cursor, or any MCP client. Do NOT use your app domain — that returns the web UI, not JSON-RPC.
+              Utilise cette URL dans n8n, Claude Desktop, Cursor ou tout client MCP. N'utilise PAS le domaine de ton app — il renvoie l'interface web, pas du JSON-RPC.
             </p>
           </div>
 
           {newToken && (
             <div className="rounded-md border border-primary/40 bg-primary/5 p-3 space-y-2">
-              <p className="text-sm font-medium">Copy your token now — it won't be shown again.</p>
+              <p className="text-sm font-medium">Copie ton jeton maintenant — il ne sera plus affiché.</p>
               <div className="flex gap-2">
                 <Input value={newToken} readOnly className="font-mono text-xs" />
-                <Button variant="outline" size="sm" onClick={() => { navigator.clipboard.writeText(newToken); toast.success("Copied"); }}>
+                <Button variant="outline" size="sm" onClick={() => { navigator.clipboard.writeText(newToken); toast.success("Copié"); }}>
                   <Copy className="h-4 w-4" />
                 </Button>
-                <Button variant="ghost" size="sm" onClick={() => setNewToken(null)}>Dismiss</Button>
+                <Button variant="ghost" size="sm" onClick={() => setNewToken(null)}>Ignorer</Button>
               </div>
             </div>
           )}
 
           <div className="flex gap-2">
-            <Input placeholder="Token label (e.g. Claude Desktop)" value={mcpLabel} onChange={(e) => setMcpLabel(e.target.value)} />
+            <Input placeholder="Étiquette du jeton (ex. Claude Desktop)" value={mcpLabel} onChange={(e) => setMcpLabel(e.target.value)} />
             <Button onClick={createMcpToken} disabled={mcpCreating}>
               {mcpCreating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Plus className="mr-2 h-4 w-4" />}
-              Generate token
+              Générer un jeton
             </Button>
           </div>
 
@@ -236,8 +236,8 @@ export default function Workspace() {
                     <div className="font-medium">{t.label}</div>
                     <div className="text-xs text-muted-foreground font-mono">{t.token_prefix}…</div>
                     <div className="text-xs text-muted-foreground">
-                      Created {new Date(t.created_at).toLocaleDateString()}
-                      {t.last_used_at && ` · Last used ${new Date(t.last_used_at).toLocaleDateString()}`}
+                      Créé le {new Date(t.created_at).toLocaleDateString("fr-FR")}
+                      {t.last_used_at && ` · Dernière utilisation ${new Date(t.last_used_at).toLocaleDateString("fr-FR")}`}
                     </div>
                   </div>
                   <Button variant="ghost" size="sm" onClick={() => revokeMcp(t.id)}>
@@ -252,20 +252,20 @@ export default function Workspace() {
 
       <Card className="border-destructive/40">
         <CardContent className="space-y-3 p-6">
-          <h3 className="text-base font-semibold text-destructive">Danger zone</h3>
-          <p className="text-sm text-muted-foreground">Permanently delete this workspace and all its data.</p>
+          <h3 className="text-base font-semibold text-destructive">Zone de danger</h3>
+          <p className="text-sm text-muted-foreground">Supprime définitivement cet espace de travail et toutes ses données.</p>
           <AlertDialog>
             <AlertDialogTrigger asChild>
-              <Button variant="destructive"><Trash2 className="mr-2 h-4 w-4" />Delete workspace</Button>
+              <Button variant="destructive"><Trash2 className="mr-2 h-4 w-4" />Supprimer l'espace de travail</Button>
             </AlertDialogTrigger>
             <AlertDialogContent>
               <AlertDialogHeader>
-                <AlertDialogTitle>Delete this workspace?</AlertDialogTitle>
-                <AlertDialogDescription>This action cannot be undone. All members and invitations will be removed.</AlertDialogDescription>
+                <AlertDialogTitle>Supprimer cet espace de travail ?</AlertDialogTitle>
+                <AlertDialogDescription>Cette action est irréversible. Tous les membres et invitations seront supprimés.</AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
-                <AlertDialogCancel>Cancel</AlertDialogCancel>
-                <AlertDialogAction onClick={deleteWorkspace} className="bg-destructive hover:bg-destructive/90">Delete</AlertDialogAction>
+                <AlertDialogCancel>Annuler</AlertDialogCancel>
+                <AlertDialogAction onClick={deleteWorkspace} className="bg-destructive hover:bg-destructive/90">Supprimer</AlertDialogAction>
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>

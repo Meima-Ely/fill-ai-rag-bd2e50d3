@@ -120,15 +120,15 @@ export default function Upload() {
   const onDrop = useCallback(
     async (accepted: File[], rejected: any[]) => {
       if (!user) {
-        toast.error("Please sign in first.");
+        toast.error("Connecte-toi d'abord.");
         return;
       }
       if (rejected.length > 0) {
         const r = rejected[0];
         if (r.errors?.[0]?.code === "file-too-large") {
-          toast.error("File too large. Max 20 MB.");
+          toast.error("Fichier trop volumineux. 20 Mo max.");
         } else {
-          toast.error("Invalid file. Only PDF or DOCX accepted.");
+          toast.error("Fichier invalide. Seuls PDF ou DOCX sont acceptés.");
         }
         return;
       }
@@ -178,11 +178,11 @@ export default function Upload() {
           setPreviewUrl(signed?.signedUrl ?? null);
         }
 
-        toast.success("Uploaded — analyzing fields…");
+        toast.success("Téléversé — analyse des champs en cours…");
         setStep(2);
         runAnalysis(row.id);
       } catch (e: any) {
-        toast.error(e.message ?? "Upload failed");
+        toast.error(e.message ?? "Échec du téléversement");
       } finally {
         setUploading(false);
       }
@@ -200,15 +200,15 @@ export default function Upload() {
 
   async function runAnalysis(documentId: string) {
     setAnalyzing(true);
-    setAnalyzeStage("Uploading…");
+    setAnalyzeStage("Téléversement…");
     await new Promise((r) => setTimeout(r, 300));
-    setAnalyzeStage("Analyzing document…");
+    setAnalyzeStage("Analyse du document…");
     try {
       const { data, error } = await supabase.functions.invoke("analyze-document", {
         body: { document_id: documentId },
       });
       if (error) throw error;
-      setAnalyzeStage("Detecting fields…");
+      setAnalyzeStage("Détection des champs…");
 
       const { data: freshDoc } = await supabase
         .from("documents")
@@ -237,11 +237,11 @@ export default function Upload() {
             .eq("id", u.id);
         }
       }
-      toast.success(`Detected ${list.length} field(s).`);
+      toast.success(`${list.length} champ(s) détecté(s).`);
     } catch (e: any) {
-      const msg = e?.message ?? "Analysis failed";
-      if (msg.includes("Rate")) toast.error("Rate limit exceeded — try again in a moment.");
-      else if (msg.includes("credits")) toast.error("AI credits exhausted. Add funds in Settings.");
+      const msg = e?.message ?? "Échec de l'analyse";
+      if (msg.includes("Rate")) toast.error("Limite de débit dépassée — réessaie dans un instant.");
+      else if (msg.includes("credits")) toast.error("Crédits IA épuisés. Ajoute des fonds dans Paramètres.");
       else toast.error(msg);
     } finally {
       setAnalyzing(false);
@@ -313,7 +313,7 @@ export default function Upload() {
         toast.success("Ce document est déjà rempli ✓");
       } else if (data?.partial) {
         console.warn("[Upload] fill-document returned partial result:", data?.error);
-        toast.error(data?.error ?? "Fill failed");
+        toast.error(data?.error ?? "Échec du remplissage");
       }
 
       if (!data?.filled_url) {
@@ -341,7 +341,7 @@ export default function Upload() {
       setStep(4);
     } catch (e: any) {
       console.error("[Upload] generateFilledPreview fatal error:", e);
-      toast.error(e.message ?? "Failed to generate filled PDF");
+      toast.error(e.message ?? "Échec de la génération du PDF rempli");
     } finally {
       setFilling(false);
     }
@@ -350,9 +350,9 @@ export default function Upload() {
   return (
     <div>
       <PageHeader
-        title="Upload & Fill"
-        description="Upload any document — FillAI detects fields and completes them automatically."
-        actions={doc && <Button variant="outline" onClick={reset}>New document</Button>}
+        title="Téléverser & Remplir"
+        description="Téléverse n'importe quel document — FillAI détecte les champs et les remplit automatiquement."
+        actions={doc && <Button variant="outline" onClick={reset}>Nouveau document</Button>}
       />
 
       <Stepper current={step} />
@@ -417,7 +417,7 @@ export default function Upload() {
           setPendingSignature(dataUrl);
           setSignedUrl(null);
           setSignedPath(null);
-          toast.success("Signature adopted — placez-la sur le document");
+          toast.success("Signature ajoutée — place-la sur le document");
         }}
       />
       <EmailComposer
@@ -449,10 +449,10 @@ export default function Upload() {
 
 function Stepper({ current }: { current: Step }) {
   const steps = [
-    { n: 1, label: "Upload", icon: UploadCloud },
-    { n: 2, label: "Analyze", icon: ScanSearch },
-    { n: 3, label: "Fill", icon: Sparkles },
-    { n: 4, label: "Export", icon: Send },
+    { n: 1, label: "Téléverser", icon: UploadCloud },
+    { n: 2, label: "Analyser", icon: ScanSearch },
+    { n: 3, label: "Remplir", icon: Sparkles },
+    { n: 4, label: "Exporter", icon: Send },
   ];
   return (
     <div className="flex items-center gap-2">
@@ -474,7 +474,7 @@ function Stepper({ current }: { current: Step }) {
             </div>
             <div className="hidden sm:flex flex-col leading-tight">
               <span className="text-[10px] uppercase tracking-wider text-muted-foreground">
-                Step {s.n}
+                Étape {s.n}
               </span>
               <span className={`text-sm ${active ? "font-semibold" : ""}`}>{s.label}</span>
             </div>
@@ -509,10 +509,10 @@ function UploadStep(props: {
           <input {...props.getInputProps()} />
           <UploadCloud className="h-12 w-12 text-primary transition-transform group-hover:-translate-y-1" />
           <p className="mt-4 text-base font-medium">
-            {props.isDragActive ? "Drop the file here" : "Drag & drop your document here"}
+            {props.isDragActive ? "Dépose le fichier ici" : "Glisse-dépose ton document ici"}
           </p>
           <p className="mt-1 text-sm text-muted-foreground">
-            or click to browse — PDF or DOCX, max 20 MB
+            ou clique pour parcourir — PDF ou DOCX, 20 Mo max
           </p>
         </div>
 
@@ -527,7 +527,7 @@ function UploadStep(props: {
               <div className="mb-2 flex items-center justify-between text-sm">
                 <span className="flex items-center gap-2 text-muted-foreground">
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  Uploading…
+                  Téléversement…
                 </span>
                 <span className="font-medium">{props.progress}%</span>
               </div>
@@ -577,7 +577,7 @@ function AnalyzeStep({
           <CardContent className="space-y-3 p-6">
             <div className="flex items-center gap-2 text-sm font-medium">
               <Loader2 className="h-4 w-4 animate-spin text-primary" />
-              {stage || "Working…"}
+              {stage || "Traitement en cours…"}
             </div>
             <div className="space-y-2">
               <div className="h-3 w-3/4 animate-pulse rounded bg-muted" />
@@ -592,17 +592,17 @@ function AnalyzeStep({
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Field</TableHead>
+                  <TableHead>Champ</TableHead>
                   <TableHead>Type</TableHead>
                   <TableHead>Page</TableHead>
-                  <TableHead className="text-right">Confidence</TableHead>
+                  <TableHead className="text-right">Confiance</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {fields.length === 0 && (
                   <TableRow>
                     <TableCell colSpan={4} className="py-8 text-center text-sm text-muted-foreground">
-                      No fields detected.
+                      Aucun champ détecté.
                     </TableCell>
                   </TableRow>
                 )}
@@ -626,7 +626,7 @@ function AnalyzeStep({
             </Table>
             <div className="flex justify-end p-4">
               <Button onClick={onContinue} disabled={fields.length === 0}>
-                Continue to fill →
+                Passer au remplissage →
               </Button>
             </div>
           </CardContent>
@@ -694,10 +694,10 @@ function FillStep({
       const s = data?.suggestion;
       if (s) {
         await updateField(field.id, s);
-        toast.success("Suggested value applied.");
+        toast.success("Valeur suggérée appliquée.");
       }
     } catch (e: any) {
-      toast.error(e.message ?? "Suggestion failed");
+      toast.error(e.message ?? "Échec de la suggestion");
     } finally {
       setSavingId(null);
     }
@@ -709,15 +709,15 @@ function FillStep({
       <Card>
         <CardContent className="space-y-3 p-4">
           <div className="flex items-center justify-between">
-            <div className="text-sm font-medium">Fields ({fields.length})</div>
+            <div className="text-sm font-medium">Champs ({fields.length})</div>
             <div className="flex gap-2">
               <Button size="sm" variant="outline" onClick={() => setEditorOpen(true)}>
                 <Pencil className="mr-1 h-3.5 w-3.5" />
-                Edit Manually
+                Édition manuelle
               </Button>
               <Button size="sm" onClick={() => void onContinue()} disabled={filling}>
                 {filling ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : null}
-                {filling ? "Generating PDF…" : "Continue →"}
+                {filling ? "Génération du PDF…" : "Continuer →"}
               </Button>
             </div>
           </div>
@@ -736,11 +736,11 @@ function FillStep({
                     </div>
                     {isAuto ? (
                       <Badge className="bg-success/15 text-success border-success/30 hover:bg-success/15">
-                        Auto-filled
+                        Pré-rempli
                       </Badge>
                     ) : (
                       <Badge className="bg-warning/15 text-warning border-warning/30 hover:bg-warning/15">
-                        Needs input
+                        À compléter
                       </Badge>
                     )}
                   </div>
@@ -750,7 +750,7 @@ function FillStep({
                   />
                   <div className="mt-2 flex items-center justify-between">
                     {f.source === "rag" && (
-                      <span className="text-[11px] text-muted-foreground">Source: company RAG</span>
+                      <span className="text-[11px] text-muted-foreground">Source : RAG entreprise</span>
                     )}
                     <Button
                       size="sm"
@@ -764,7 +764,7 @@ function FillStep({
                       ) : (
                         <Sparkles className="mr-1 h-3 w-3" />
                       )}
-                      AI Suggest
+                      Suggestion IA
                     </Button>
                   </div>
                 </div>
@@ -784,17 +784,17 @@ function FillStep({
     <Dialog open={editorOpen} onOpenChange={setEditorOpen}>
       <DialogContent className="max-w-[95vw] sm:max-w-[95vw] p-4">
         <DialogHeader>
-          <DialogTitle>Manual field editor — {doc.name}</DialogTitle>
+          <DialogTitle>Éditeur manuel des champs — {doc.name}</DialogTitle>
         </DialogHeader>
         {previewUrl ? (
           <PDFEditor
             fileUrl={previewUrl}
             initialFields={editorFields}
-            onApply={() => { setEditorOpen(false); toast.success("Manual edits saved"); }}
+            onApply={() => { setEditorOpen(false); toast.success("Modifications enregistrées"); }}
           />
         ) : (
           <div className="py-12 text-center text-sm text-muted-foreground">
-            PDF preview not available.
+            Aperçu PDF non disponible.
           </div>
         )}
       </DialogContent>
@@ -817,16 +817,16 @@ function SignatureFieldInput({
       <div className="space-y-2">
         <div className="rounded-lg border bg-muted/30 p-3">
           {value?.startsWith("data:image/") ? (
-            <img src={value} alt="Signature preview" className="mx-auto max-h-20" />
+            <img src={value} alt="Aperçu de la signature" className="mx-auto max-h-20" />
           ) : (
             <p className="py-4 text-center text-xs text-muted-foreground">
-              No signature added yet
+              Aucune signature ajoutée
             </p>
           )}
         </div>
         <Button type="button" variant="outline" className="w-full" onClick={() => setOpen(true)}>
           <PenLine className="mr-2 h-4 w-4" />
-          {value ? "Change signature" : "Add signature"}
+          {value ? "Modifier la signature" : "Ajouter une signature"}
         </Button>
       </div>
 
@@ -860,7 +860,7 @@ function FieldInput({
       return (
         <Select value={value} onValueChange={onChange}>
           <SelectTrigger>
-            <SelectValue placeholder="Select…" />
+            <SelectValue placeholder="Sélectionner…" />
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="option-1">Option 1</SelectItem>
@@ -902,7 +902,7 @@ function PdfPreview({ url, mime }: { url: string | null; mime: string }) {
         createdUrl = URL.createObjectURL(blob);
         setBlobUrl(createdUrl);
       } catch (e) {
-        if (!cancelled) setFetchError(e instanceof Error ? e.message : "Failed to load PDF");
+        if (!cancelled) setFetchError(e instanceof Error ? e.message : "Échec du chargement du PDF");
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -918,7 +918,7 @@ function PdfPreview({ url, mime }: { url: string | null; mime: string }) {
       <div className="flex h-full min-h-[400px] items-center justify-center bg-muted/30 p-8 text-center text-sm text-muted-foreground">
         <div>
           <Loader2 className="mx-auto mb-2 h-6 w-6 animate-spin" />
-          Generating preview…
+          Génération de l'aperçu…
         </div>
       </div>
     );
@@ -929,7 +929,7 @@ function PdfPreview({ url, mime }: { url: string | null; mime: string }) {
       <div className="flex h-full min-h-[400px] items-center justify-center bg-muted/30 p-8 text-center text-sm text-muted-foreground">
         <div>
           <FileText className="mx-auto mb-2 h-10 w-10" />
-          Preview not available for this file type.
+          Aperçu indisponible pour ce type de fichier.
         </div>
       </div>
     );
@@ -948,15 +948,15 @@ function PdfPreview({ url, mime }: { url: string | null; mime: string }) {
       {iframeSrc && (
         <iframe
           src={iframeSrc}
-          title="PDF preview"
+          title="Aperçu PDF"
           className="h-[60vh] w-full bg-muted md:h-[700px]"
         />
       )}
       {fetchError && !iframeSrc && (
         <div className="flex h-[60vh] w-full flex-col items-center justify-center gap-2 bg-muted p-6 text-center text-sm text-muted-foreground md:h-[700px]">
           <AlertCircle className="h-6 w-6 text-destructive" />
-          <p>Unable to render the PDF here ({fetchError}).</p>
-          <p>Use “Open in new tab” to view the document.</p>
+          <p>Impossible d'afficher le PDF ici ({fetchError}).</p>
+          <p>Utilise « Ouvrir dans un nouvel onglet » pour visualiser le document.</p>
         </div>
       )}
       <Button
@@ -966,7 +966,7 @@ function PdfPreview({ url, mime }: { url: string | null; mime: string }) {
         className="absolute right-3 top-3 z-10 shadow-sm"
       >
         <a href={openUrl} target="_blank" rel="noopener noreferrer">
-          Open in new tab ↗
+          Ouvrir dans un nouvel onglet ↗
         </a>
       </Button>
     </div>
@@ -1027,13 +1027,13 @@ function ExportStep({
       a.click();
       URL.revokeObjectURL(obj);
     } catch {
-      toast.error("Download failed");
+      toast.error("Échec du téléchargement");
     }
   }
 
   async function saveToDrive() {
     if (!driveConnected) {
-      toast.info("Connect Google Drive in Settings → Connectors first.");
+      toast.info("Connecte d'abord Google Drive dans Paramètres → Connecteurs.");
       return;
     }
     const pathToSend = filePath || doc.file_path;
@@ -1045,7 +1045,7 @@ function ExportStep({
       signed,
     });
     if (!pathToSend) {
-      toast.error("No file available to upload yet.");
+      toast.error("Aucun fichier disponible à téléverser pour le moment.");
       return;
     }
     setUploadingDrive(true);
@@ -1078,17 +1078,17 @@ function ExportStep({
 
       if ((data as any)?.error) {
         throw new Error(
-          typeof (data as any).error === "string" ? (data as any).error : "Upload failed",
+          typeof (data as any).error === "string" ? (data as any).error : "Échec du téléversement",
         );
       }
 
       const link = (data as any)?.file?.webViewLink;
-      toast.success("Saved to Google Drive", {
-        action: link ? { label: "Open", onClick: () => window.open(link, "_blank") } : undefined,
+      toast.success("Enregistré dans Google Drive", {
+        action: link ? { label: "Ouvrir", onClick: () => window.open(link, "_blank") } : undefined,
       });
     } catch (e: any) {
       console.error("[Upload] saveToDrive failed", e);
-      toast.error(e?.message ?? "Failed to save to Drive");
+      toast.error(e?.message ?? "Échec de l'enregistrement sur Drive");
     } finally {
       setUploadingDrive(false);
     }
@@ -1100,22 +1100,22 @@ function ExportStep({
     <div className="grid gap-4 lg:grid-cols-2">
       <Card>
         <CardContent className="p-6 space-y-3">
-          <h3 className="text-base font-semibold">Ready to export</h3>
+          <h3 className="text-base font-semibold">Prêt à exporter</h3>
           <p className="text-sm text-muted-foreground">
-            Your document <span className="font-medium">{doc.name}</span> is ready. Choose how to deliver it.
+            Ton document <span className="font-medium">{doc.name}</span> est prêt. Choisis comment le transmettre.
           </p>
           <div className="grid gap-2 pt-2">
             <Button onClick={downloadFinal} className="justify-start" disabled={!previewUrl}>
               <Download className="mr-2 h-4 w-4" />
-              Download {signed ? "Signed PDF" : "Filled PDF"}
+              Télécharger le PDF {signed ? "signé" : "rempli"}
             </Button>
             <Button variant="outline" onClick={onSign} className="justify-start">
               <PenLine className="mr-2 h-4 w-4" />
-              {signed ? "Re-sign" : "Add Signature"}
+              {signed ? "Signer à nouveau" : "Ajouter une signature"}
             </Button>
             <Button variant="outline" onClick={onEmail} className="justify-start" disabled={!previewUrl}>
               <Send className="mr-2 h-4 w-4" />
-              Send by Email
+              Envoyer par e-mail
             </Button>
             <Button
               variant="outline"
@@ -1128,7 +1128,7 @@ function ExportStep({
               ) : (
                 <CloudUpload className="mr-2 h-4 w-4" />
               )}
-              {uploadingDrive ? "Uploading…" : "Save to Drive"}
+              {uploadingDrive ? "Téléversement…" : "Enregistrer sur Drive"}
             </Button>
           </div>
         </CardContent>
@@ -1188,34 +1188,34 @@ function EmailDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Send by email</DialogTitle>
+          <DialogTitle>Envoyer par e-mail</DialogTitle>
         </DialogHeader>
         <div className="space-y-3">
           <div className="space-y-2">
-            <Label htmlFor="to">Recipient</Label>
-            <Input id="to" type="email" placeholder="name@example.com" value={to} onChange={(e) => setTo(e.target.value)} />
+            <Label htmlFor="to">Destinataire</Label>
+            <Input id="to" type="email" placeholder="nom@exemple.com" value={to} onChange={(e) => setTo(e.target.value)} />
           </div>
           <div className="space-y-2">
             <Label htmlFor="body">Message</Label>
             <Textarea
               id="body"
               rows={6}
-              placeholder={`Hello,\n\nPlease find attached "${documentName ?? "document"}" for your review and signature.\n\nThank you.`}
+              placeholder={`Bonjour,\n\nVous trouverez ci-joint « ${documentName ?? "document"} » pour relecture et signature.\n\nMerci.`}
               value={body}
               onChange={(e) => setBody(e.target.value)}
             />
           </div>
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>Annuler</Button>
           <Button
             onClick={() => {
-              toast.success("Email queued (demo). Connect Resend or Gmail in Settings.");
+              toast.success("E-mail mis en file (démo). Connecte Resend ou Gmail dans Paramètres.");
               onOpenChange(false);
             }}
           >
             <Send className="mr-2 h-4 w-4" />
-            Send
+            Envoyer
           </Button>
         </DialogFooter>
       </DialogContent>

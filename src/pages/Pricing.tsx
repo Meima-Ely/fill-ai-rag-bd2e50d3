@@ -10,19 +10,19 @@ import { useStripeCheckout } from "@/hooks/useStripeCheckout";
 import { useSubscription } from "@/hooks/useSubscription";
 
 const FREE_FEATURES = [
-  "5 documents / month",
-  "3 RAG sources max",
-  "AI field detection",
-  "Basic e-signature (no remote requests)",
+  "5 documents / mois",
+  "3 sources RAG max",
+  "Détection des champs par IA",
+  "Signature électronique de base (sans demandes à distance)",
 ];
 
 const PRO_FEATURES = [
-  "200 documents / month",
-  "Unlimited RAG sources",
-  "All connectors (Drive, Notion, Airtable, Slack…)",
-  "Remote e-signature requests",
-  "MCP API tokens for AI agents",
-  "Priority support",
+  "200 documents / mois",
+  "Sources RAG illimitées",
+  "Tous les connecteurs (Drive, Notion, Airtable, Slack…)",
+  "Demandes de signature à distance",
+  "Jetons API MCP pour les agents IA",
+  "Support prioritaire",
 ];
 
 export default function Pricing() {
@@ -32,7 +32,7 @@ export default function Pricing() {
   const [interval, setInterval] = useState<"month" | "year">("month");
 
   const priceLabel = interval === "month" ? "29€" : "290€";
-  const sub = interval === "month" ? "/month" : "/year (2 months free)";
+  const sub = interval === "month" ? "/mois" : "/an (2 mois offerts)";
   const priceId = interval === "month" ? "pro_monthly" : "pro_yearly";
 
   const startCheckout = () => {
@@ -53,23 +53,23 @@ export default function Pricing() {
     <div className="min-h-screen bg-background py-12 px-6">
       <div className="max-w-5xl mx-auto">
         <Link to="/" className="inline-flex items-center text-sm text-muted-foreground hover:text-foreground mb-6">
-          <ArrowLeft className="mr-1 h-4 w-4" /> Back home
+          <ArrowLeft className="mr-1 h-4 w-4" /> Retour à l'accueil
         </Link>
 
         <div className="text-center mb-10">
-          <h1 className="text-4xl font-bold tracking-tight">Simple pricing</h1>
-          <p className="text-muted-foreground mt-3">Start free, scale to Pro when you need more.</p>
+          <h1 className="text-4xl font-bold tracking-tight">Tarifs simples</h1>
+          <p className="text-muted-foreground mt-3">Commence gratuitement, passe au Pro quand tu veux plus.</p>
 
           <div className="inline-flex items-center gap-1 bg-muted p-1 rounded-full mt-6">
             <button
               onClick={() => setInterval("month")}
               className={`px-4 py-1.5 text-sm rounded-full transition ${interval === "month" ? "bg-background shadow" : ""}`}
-            >Monthly</button>
+            >Mensuel</button>
             <button
               onClick={() => setInterval("year")}
               className={`px-4 py-1.5 text-sm rounded-full transition flex items-center gap-2 ${interval === "year" ? "bg-background shadow" : ""}`}
             >
-              Yearly <Badge variant="secondary" className="text-[10px]">-17%</Badge>
+              Annuel <Badge variant="secondary" className="text-[10px]">-17%</Badge>
             </button>
           </div>
         </div>
@@ -78,9 +78,9 @@ export default function Pricing() {
           <Card>
             <CardContent className="p-8 space-y-5">
               <div>
-                <h2 className="text-xl font-semibold">Free</h2>
-                <p className="text-3xl font-bold mt-2">0€<span className="text-base font-normal text-muted-foreground">/month</span></p>
-                <p className="text-sm text-muted-foreground mt-1">For trying things out.</p>
+                <h2 className="text-xl font-semibold">Gratuit</h2>
+                <p className="text-3xl font-bold mt-2">0€<span className="text-base font-normal text-muted-foreground">/mois</span></p>
+                <p className="text-sm text-muted-foreground mt-1">Pour tester l'outil.</p>
               </div>
               <ul className="space-y-2 text-sm">
                 {FREE_FEATURES.map((f) => (
@@ -88,7 +88,7 @@ export default function Pricing() {
                 ))}
               </ul>
               <Button variant="outline" className="w-full" disabled>
-                Current plan
+                Plan actuel
               </Button>
             </CardContent>
           </Card>
@@ -101,9 +101,9 @@ export default function Pricing() {
                     <Sparkles className="h-5 w-5 text-primary" /> Pro
                   </h2>
                   <p className="text-3xl font-bold mt-2">{priceLabel}<span className="text-base font-normal text-muted-foreground">{sub}</span></p>
-                  <p className="text-sm text-muted-foreground mt-1">For active teams and freelancers.</p>
+                  <p className="text-sm text-muted-foreground mt-1">Pour les équipes actives et les freelances.</p>
                 </div>
-                <Badge>Recommended</Badge>
+                <Badge>Recommandé</Badge>
               </div>
               <ul className="space-y-2 text-sm">
                 {PRO_FEATURES.map((f) => (
@@ -111,14 +111,14 @@ export default function Pricing() {
                 ))}
               </ul>
               <Button onClick={startCheckout} className="w-full" disabled={isActive}>
-                {isActive ? "Already subscribed" : `Subscribe ${interval === "month" ? "monthly" : "yearly"}`}
+                {isActive ? "Déjà abonné" : `S'abonner ${interval === "month" ? "mensuellement" : "annuellement"}`}
               </Button>
             </CardContent>
           </Card>
         </div>
 
         <p className="text-center text-xs text-muted-foreground mt-8">
-          Cancel anytime — you keep access until the end of your billing period. Taxes and invoices handled automatically.
+          Annule à tout moment — tu gardes l'accès jusqu'à la fin de ta période. Taxes et factures gérées automatiquement.
         </p>
       </div>
 

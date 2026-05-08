@@ -45,15 +45,15 @@ export default function Documents() {
   }
 
   async function remove(d: Doc) {
-    if (!confirm(`Delete "${d.name}"?`)) return;
+    if (!confirm(`Supprimer « ${d.name} » ?`)) return;
     const { error } = await supabase.from("documents").delete().eq("id", d.id);
     if (error) toast.error(error.message);
-    else { toast.success("Deleted"); setDocs((xs) => xs.filter((x) => x.id !== d.id)); }
+    else { toast.success("Supprimé"); setDocs((xs) => xs.filter((x) => x.id !== d.id)); }
   }
 
   async function download(d: Doc) {
     const { data, error } = await supabase.storage.from("documents").createSignedUrl(d.file_path, 60);
-    if (error || !data) { toast.error(error?.message || "Download failed"); return; }
+    if (error || !data) { toast.error(error?.message || "Échec du téléchargement"); return; }
     window.open(data.signedUrl, "_blank");
   }
 
@@ -64,25 +64,25 @@ export default function Documents() {
 
   return (
     <div>
-      <PageHeader title="Documents" description="History of every document processed in this workspace." />
+      <PageHeader title="Documents" description="Historique de tous les documents traités dans cet espace de travail." />
 
       <Card>
         <CardContent className="p-4">
           <div className="mb-4 flex flex-wrap items-center gap-2">
             <div className="relative flex-1 min-w-[220px]">
               <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-              <Input placeholder="Search documents…" className="pl-9" value={q} onChange={(e) => setQ(e.target.value)} />
+              <Input placeholder="Rechercher des documents…" className="pl-9" value={q} onChange={(e) => setQ(e.target.value)} />
             </div>
-            <Link to="/upload"><Button>Upload</Button></Link>
+            <Link to="/upload"><Button>Téléverser</Button></Link>
           </div>
 
           {loading ? (
             <div className="flex items-center justify-center p-10 text-sm text-muted-foreground">
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Loading…
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Chargement…
             </div>
           ) : filtered.length === 0 ? (
             <div className="rounded-md border border-dashed border-border p-10 text-center text-sm text-muted-foreground">
-              {docs.length === 0 ? "No documents yet." : "No documents match your search."}
+              {docs.length === 0 ? "Aucun document pour le moment." : "Aucun document ne correspond à ta recherche."}
             </div>
           ) : (
             <div className="divide-y rounded-md border">
@@ -94,16 +94,16 @@ export default function Documents() {
                       <div className="truncate text-sm font-medium">{d.name}</div>
                       <div className="text-xs text-muted-foreground">
                         {new Date(d.created_at).toLocaleString()} · {(d.size_bytes / 1024).toFixed(1)} KB
-                        {d.fields_total > 0 && ` · ${d.fields_filled}/${d.fields_total} fields`}
+                        {d.fields_total > 0 && ` · ${d.fields_filled}/${d.fields_total} champs`}
                       </div>
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
                     <Badge variant={STATUS_VARIANT[d.status] || "secondary"} className="capitalize">{d.status}</Badge>
-                    <Button variant="ghost" size="icon" onClick={() => download(d)} title="Download">
+                    <Button variant="ghost" size="icon" onClick={() => download(d)} title="Télécharger">
                       <Download className="h-4 w-4" />
                     </Button>
-                    <Button variant="ghost" size="icon" onClick={() => remove(d)} title="Delete">
+                    <Button variant="ghost" size="icon" onClick={() => remove(d)} title="Supprimer">
                       <Trash2 className="h-4 w-4" />
                     </Button>
                   </div>

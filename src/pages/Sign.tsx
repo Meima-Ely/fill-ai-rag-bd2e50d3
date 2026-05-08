@@ -56,7 +56,7 @@ export default function Sign() {
           headers: { apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY },
         });
         const j = await r.json();
-        if (!r.ok) throw new Error(j.error || "Failed to load");
+        if (!r.ok) throw new Error(j.error || "Échec du chargement");
         setData(j);
         if (j.request.signature_data) setSignatureUrl(j.request.signature_data);
         if (j.request.signed_pdf_url) setSignedPdfUrl(j.request.signed_pdf_url);
@@ -107,7 +107,7 @@ export default function Sign() {
       });
       if (error) throw error;
       if (resp?.signed_pdf_url) setSignedPdfUrl(resp.signed_pdf_url);
-      toast.success("Signature submitted");
+      toast.success("Signature envoyée");
       setData((d) => d ? { ...d, request: { ...d.request, status: "signed" } } : d);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : String(e));
@@ -129,8 +129,8 @@ export default function Sign() {
         <Card className="max-w-md">
           <CardContent className="space-y-2 p-8 text-center">
             <AlertCircle className="mx-auto h-10 w-10 text-destructive" />
-            <h2 className="text-lg font-semibold">Unable to load</h2>
-            <p className="text-sm text-muted-foreground">{error ?? "Not found"}</p>
+            <h2 className="text-lg font-semibold">Chargement impossible</h2>
+            <p className="text-sm text-muted-foreground">{error ?? "Introuvable"}</p>
           </CardContent>
         </Card>
       </div>
@@ -191,13 +191,13 @@ export default function Sign() {
         <div className="mx-auto flex max-w-5xl items-center justify-between p-4">
           <div className="flex items-center gap-2">
             <div className="rounded-lg bg-primary px-3 py-1 text-sm font-bold text-primary-foreground">FillAI</div>
-            <span className="text-sm text-muted-foreground">Document signing</span>
+            <span className="text-sm text-muted-foreground">Signature de document</span>
           </div>
           <Badge
             variant={isSigned ? "default" : isExpired ? "destructive" : "secondary"}
             className={isSigned ? "bg-green-500/15 text-green-600 hover:bg-green-500/15" : ""}
           >
-            {isSigned ? "Signed" : isExpired ? "Expired" : "Awaiting signature"}
+            {isSigned ? "Signé" : isExpired ? "Expiré" : "En attente de signature"}
           </Badge>
         </div>
       </header>
@@ -219,14 +219,14 @@ export default function Sign() {
                   rel="noopener noreferrer"
                   className="absolute right-3 top-3 rounded-md bg-background/90 px-3 py-1 text-xs font-medium shadow hover:bg-background"
                 >
-                  Open in new tab ↗
+                  Ouvrir dans un nouvel onglet ↗
                 </a>
               </div>
             ) : (
               <div className="flex h-[400px] items-center justify-center text-sm text-muted-foreground">
                 <div className="text-center">
                   <FileText className="mx-auto mb-2 h-10 w-10" />
-                  Document preview unavailable
+                  Aperçu du document indisponible
                 </div>
               </div>
             )}
@@ -241,7 +241,7 @@ export default function Sign() {
                 <p className="font-medium">{doc.name}</p>
               </div>
               <div>
-                <p className="text-xs uppercase text-muted-foreground">Signer</p>
+                <p className="text-xs uppercase text-muted-foreground">Signataire</p>
                 <p className="text-sm">{request.signer_name}</p>
                 <p className="text-xs text-muted-foreground">{request.signer_email}</p>
               </div>
@@ -255,11 +255,11 @@ export default function Sign() {
               {!isSigned && !isExpired && hasFields && (
                 <div className="flex items-center gap-2 text-xs">
                   <span className={`rounded-full px-2 py-0.5 ${step === "fill" ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}>
-                    1. Fill
+                    1. Remplir
                   </span>
                   <span className="text-muted-foreground">→</span>
                   <span className={`rounded-full px-2 py-0.5 ${step === "sign" ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}>
-                    2. Sign
+                    2. Signer
                   </span>
                 </div>
               )}
@@ -268,23 +268,23 @@ export default function Sign() {
                 <div className="space-y-3">
                   <div className="rounded-lg border border-green-500/30 bg-green-500/10 p-4 text-center">
                     <CheckCircle2 className="mx-auto mb-2 h-8 w-8 text-green-500" />
-                    <p className="text-sm font-medium">Thanks for signing!</p>
+                    <p className="text-sm font-medium">Merci d'avoir signé !</p>
                     {signatureUrl && (
-                      <img src={signatureUrl} alt="Your signature" className="mx-auto mt-3 max-h-20" />
+                      <img src={signatureUrl} alt="Ta signature" className="mx-auto mt-3 max-h-20" />
                     )}
                   </div>
                   {signedPdfUrl && (
                     <Button asChild className="w-full">
                       <a href={signedPdfUrl} target="_blank" rel="noopener noreferrer" download>
                         <Download className="mr-2 h-4 w-4" />
-                        Download signed document
+                        Télécharger le document signé
                       </a>
                     </Button>
                   )}
                 </div>
               ) : isExpired ? (
                 <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-center text-sm">
-                  This signature request has expired.
+                  Cette demande de signature a expiré.
                 </div>
               ) : step === "fill" ? (
                 <>
@@ -298,12 +298,12 @@ export default function Sign() {
                     onClick={() => setStep("sign")}
                     disabled={missingRequired.length > 0}
                   >
-                    Continue to signature
+                    Continuer vers la signature
                     <ArrowRight className="ml-2 h-4 w-4" />
                   </Button>
                   {missingRequired.length > 0 && (
                     <p className="text-xs text-muted-foreground text-center">
-                      {missingRequired.length} required field{missingRequired.length > 1 ? "s" : ""} remaining
+                      {missingRequired.length} champ{missingRequired.length > 1 ? "s" : ""} obligatoire{missingRequired.length > 1 ? "s" : ""} restant{missingRequired.length > 1 ? "s" : ""}
                     </p>
                   )}
                 </>
@@ -312,27 +312,27 @@ export default function Sign() {
                   {hasFields && (
                     <Button variant="ghost" size="sm" onClick={() => setStep("fill")} className="w-fit -ml-2">
                       <ArrowLeft className="mr-1 h-4 w-4" />
-                      Back to fields
+                      Retour aux champs
                     </Button>
                   )}
                   <div className="rounded-lg border bg-muted/30 p-3">
                     {signatureUrl ? (
-                      <img src={signatureUrl} alt="Signature preview" className="mx-auto max-h-24" />
+                      <img src={signatureUrl} alt="Aperçu de la signature" className="mx-auto max-h-24" />
                     ) : (
                       <p className="py-4 text-center text-xs text-muted-foreground">
-                        No signature yet
+                        Aucune signature pour le moment
                       </p>
                     )}
                     {hasSavedSignature && signatureUrl && (
                       <p className="mt-2 text-center text-xs text-muted-foreground">
-                        Using your saved signature
+                        Signature enregistrée utilisée
                       </p>
                     )}
                   </div>
                   <div className="flex gap-2">
                     <Button variant="outline" className="flex-1" onClick={() => setPadOpen(true)}>
                       <Pen className="mr-1 h-4 w-4" />
-                      {signatureUrl ? "Change" : "Add signature"}
+                      {signatureUrl ? "Modifier" : "Ajouter une signature"}
                     </Button>
                   </div>
                   <Button
@@ -341,7 +341,7 @@ export default function Sign() {
                     disabled={!signatureUrl || submitting}
                   >
                     {submitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-                    Submit signature
+                    Envoyer la signature
                   </Button>
                 </>
               )}

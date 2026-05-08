@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { UserPlus, Send, X, Loader2, Mail, Check } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
+import { fr } from "date-fns/locale";
 
 import { PageHeader } from "@/components/PageHeader";
 import { Card, CardContent } from "@/components/ui/card";
@@ -30,12 +31,12 @@ const ROLE_VARIANT: Record<Role, "default" | "secondary" | "outline"> = {
 };
 
 const PERMISSIONS: { permission: string; owner: boolean; admin: boolean; editor: boolean; viewer: boolean }[] = [
-  { permission: "View documents", owner: true, admin: true, editor: true, viewer: true },
-  { permission: "Upload & fill documents", owner: true, admin: true, editor: true, viewer: false },
-  { permission: "Manage knowledge base", owner: true, admin: true, editor: true, viewer: false },
-  { permission: "Invite members", owner: true, admin: true, editor: false, viewer: false },
-  { permission: "Manage billing & workspace", owner: true, admin: false, editor: false, viewer: false },
-  { permission: "Delete workspace", owner: true, admin: false, editor: false, viewer: false },
+  { permission: "Voir les documents", owner: true, admin: true, editor: true, viewer: true },
+  { permission: "Téléverser & remplir des documents", owner: true, admin: true, editor: true, viewer: false },
+  { permission: "Gérer la base de connaissances", owner: true, admin: true, editor: true, viewer: false },
+  { permission: "Inviter des membres", owner: true, admin: true, editor: false, viewer: false },
+  { permission: "Gérer la facturation & l'espace de travail", owner: true, admin: false, editor: false, viewer: false },
+  { permission: "Supprimer l'espace de travail", owner: true, admin: false, editor: false, viewer: false },
 ];
 
 export default function Team() {
@@ -80,18 +81,18 @@ export default function Team() {
     setInvitations((inv || []) as Invitation[]);
   }
 
-  if (loading) return <div className="p-6 text-muted-foreground">Loading…</div>;
-  if (!workspaceId) return <div className="p-6 text-muted-foreground">Create a workspace first in Settings.</div>;
+  if (loading) return <div className="p-6 text-muted-foreground">Chargement…</div>;
+  if (!workspaceId) return <div className="p-6 text-muted-foreground">Crée d'abord un espace de travail dans Paramètres.</div>;
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Team Management"
-        description="Invite members and assign roles."
+        title="Gestion d'équipe"
+        description="Invite des membres et attribue des rôles."
         actions={
           <Dialog open={open} onOpenChange={setOpen}>
             <DialogTrigger asChild>
-              <Button><UserPlus className="mr-2 h-4 w-4" />Invite member</Button>
+              <Button><UserPlus className="mr-2 h-4 w-4" />Inviter un membre</Button>
             </DialogTrigger>
             <InviteDialog workspaceId={workspaceId} onDone={() => { setOpen(false); refresh(workspaceId); }} />
           </Dialog>
@@ -103,10 +104,10 @@ export default function Team() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Member</TableHead>
-                <TableHead>Role</TableHead>
-                <TableHead>Joined</TableHead>
-                <TableHead>Last active</TableHead>
+                <TableHead>Membre</TableHead>
+                <TableHead>Rôle</TableHead>
+                <TableHead>A rejoint</TableHead>
+                <TableHead>Dernière activité</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -116,14 +117,14 @@ export default function Team() {
                     <div className="flex items-center gap-3">
                       <Avatar className="h-8 w-8"><AvatarFallback>{m.user_id.slice(0, 2).toUpperCase()}</AvatarFallback></Avatar>
                       <div>
-                        <div className="font-medium text-sm">User {m.user_id.slice(0, 8)}</div>
+                        <div className="font-medium text-sm">Utilisateur {m.user_id.slice(0, 8)}</div>
                         <div className="text-xs text-muted-foreground font-mono">{m.user_id}</div>
                       </div>
                     </div>
                   </TableCell>
                   <TableCell><Badge variant={ROLE_VARIANT[m.role]} className="capitalize">{m.role}</Badge></TableCell>
-                  <TableCell className="text-sm">{format(new Date(m.joined_at), "MMM d, yyyy")}</TableCell>
-                  <TableCell className="text-sm text-muted-foreground">{format(new Date(m.last_active_at), "MMM d, yyyy")}</TableCell>
+                  <TableCell className="text-sm">{format(new Date(m.joined_at), "d MMM yyyy", { locale: fr })}</TableCell>
+                  <TableCell className="text-sm text-muted-foreground">{format(new Date(m.last_active_at), "d MMM yyyy", { locale: fr })}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -133,16 +134,16 @@ export default function Team() {
 
       <Card>
         <CardContent className="p-6 space-y-3">
-          <h3 className="text-base font-semibold flex items-center gap-2"><Mail className="h-4 w-4" />Pending invitations</h3>
+          <h3 className="text-base font-semibold flex items-center gap-2"><Mail className="h-4 w-4" />Invitations en attente</h3>
           {invitations.filter((i) => i.status === "pending").length === 0 ? (
-            <p className="text-sm text-muted-foreground">No pending invitations.</p>
+            <p className="text-sm text-muted-foreground">Aucune invitation en attente.</p>
           ) : (
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Email</TableHead>
-                  <TableHead>Role</TableHead>
-                  <TableHead>Sent</TableHead>
+                  <TableHead>E-mail</TableHead>
+                  <TableHead>Rôle</TableHead>
+                  <TableHead>Envoyée</TableHead>
                   <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
@@ -151,16 +152,16 @@ export default function Team() {
                   <TableRow key={i.id}>
                     <TableCell>{i.email}</TableCell>
                     <TableCell><Badge variant={ROLE_VARIANT[i.role]} className="capitalize">{i.role}</Badge></TableCell>
-                    <TableCell className="text-sm text-muted-foreground">{format(new Date(i.last_sent_at), "MMM d")}</TableCell>
+                    <TableCell className="text-sm text-muted-foreground">{format(new Date(i.last_sent_at), "d MMM", { locale: fr })}</TableCell>
                     <TableCell className="text-right space-x-2">
                       <Button variant="outline" size="sm" onClick={async () => {
                         const { error } = await supabase.functions.invoke("send-invitation", { body: { invitation_id: i.id } });
-                        if (error) toast.error(error.message); else { toast.success("Invitation resent"); refresh(workspaceId); }
-                      }}><Send className="h-3 w-3 mr-1" />Resend</Button>
+                        if (error) toast.error(error.message); else { toast.success("Invitation renvoyée"); refresh(workspaceId); }
+                      }}><Send className="h-3 w-3 mr-1" />Renvoyer</Button>
                       <Button variant="ghost" size="sm" onClick={async () => {
                         const { error } = await supabase.from("invitations").update({ status: "revoked" }).eq("id", i.id);
-                        if (error) toast.error(error.message); else { toast.success("Revoked"); refresh(workspaceId); }
-                      }}><X className="h-3 w-3 mr-1" />Revoke</Button>
+                        if (error) toast.error(error.message); else { toast.success("Révoquée"); refresh(workspaceId); }
+                      }}><X className="h-3 w-3 mr-1" />Révoquer</Button>
                     </TableCell>
                   </TableRow>
                 ))}
@@ -172,15 +173,15 @@ export default function Team() {
 
       <Card>
         <CardContent className="p-6">
-          <h3 className="text-base font-semibold mb-3">Role permissions</h3>
+          <h3 className="text-base font-semibold mb-3">Permissions par rôle</h3>
           <Table>
             <TableHeader>
               <TableRow>
                 <TableHead>Permission</TableHead>
-                <TableHead className="text-center">Owner</TableHead>
+                <TableHead className="text-center">Propriétaire</TableHead>
                 <TableHead className="text-center">Admin</TableHead>
-                <TableHead className="text-center">Editor</TableHead>
-                <TableHead className="text-center">Viewer</TableHead>
+                <TableHead className="text-center">Éditeur</TableHead>
+                <TableHead className="text-center">Lecteur</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -208,7 +209,7 @@ function InviteDialog({ workspaceId, onDone }: { workspaceId: string; onDone: ()
   const [sending, setSending] = useState(false);
 
   async function send() {
-    if (!email.includes("@")) { toast.error("Enter a valid email"); return; }
+    if (!email.includes("@")) { toast.error("Saisis un e-mail valide"); return; }
     setSending(true);
     try {
       const { data: u } = await supabase.auth.getUser();
@@ -220,30 +221,30 @@ function InviteDialog({ workspaceId, onDone }: { workspaceId: string; onDone: ()
       if (error) throw error;
       const { error: fnErr } = await supabase.functions.invoke("send-invitation", { body: { invitation_id: inv.id } });
       if (fnErr) throw fnErr;
-      toast.success(`Invitation sent to ${email}`);
+      toast.success(`Invitation envoyée à ${email}`);
       setEmail("");
       onDone();
     } catch (e: any) {
-      toast.error(e.message || "Failed to send");
+      toast.error(e.message || "Échec de l'envoi");
     } finally { setSending(false); }
   }
 
   return (
     <DialogContent>
-      <DialogHeader><DialogTitle>Invite a teammate</DialogTitle></DialogHeader>
+      <DialogHeader><DialogTitle>Inviter un coéquipier</DialogTitle></DialogHeader>
       <div className="space-y-3">
         <div className="space-y-2">
-          <Label>Email</Label>
-          <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="alice@example.com" />
+          <Label>E-mail</Label>
+          <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="alice@exemple.com" />
         </div>
         <div className="space-y-2">
-          <Label>Role</Label>
+          <Label>Rôle</Label>
           <Select value={role} onValueChange={(v) => setRole(v as Role)}>
             <SelectTrigger><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="admin">Admin</SelectItem>
-              <SelectItem value="editor">Editor</SelectItem>
-              <SelectItem value="viewer">Viewer</SelectItem>
+              <SelectItem value="editor">Éditeur</SelectItem>
+              <SelectItem value="viewer">Lecteur</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -251,7 +252,7 @@ function InviteDialog({ workspaceId, onDone }: { workspaceId: string; onDone: ()
       <DialogFooter>
         <Button onClick={send} disabled={sending}>
           {sending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
-          Send invitation
+          Envoyer l'invitation
         </Button>
       </DialogFooter>
     </DialogContent>

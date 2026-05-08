@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { FileText, PenLine, Mail, Clock, Database } from "lucide-react";
 import { format, subDays, startOfDay } from "date-fns";
+import { fr } from "date-fns/locale";
 import {
   BarChart, Bar, XAxis, YAxis, ResponsiveContainer, PieChart, Pie, Cell, Tooltip,
 } from "recharts";
@@ -62,21 +63,21 @@ export default function Dashboard() {
   const timeSavedHrs = (docs.length * 0.25).toFixed(1);
 
   const metrics = [
-    { label: "Documents filled", value: totalFilled, icon: FileText },
-    { label: "Documents signed", value: signed, icon: PenLine },
-    { label: "Emails sent", value: emails, icon: Mail },
-    { label: "Time saved (est.)", value: `${timeSavedHrs}h`, icon: Clock },
+    { label: "Documents remplis", value: totalFilled, icon: FileText },
+    { label: "Documents signés", value: signed, icon: PenLine },
+    { label: "E-mails envoyés", value: emails, icon: Mail },
+    { label: "Temps gagné (est.)", value: `${timeSavedHrs} h`, icon: Clock },
   ];
 
   const ragData = [
-    { name: "Indexed", value: ragCovered },
-    { name: "Missing", value: 100 - ragCovered },
+    { name: "Indexé", value: ragCovered },
+    { name: "Manquant", value: 100 - ragCovered },
   ];
   const PIE_COLORS = ["hsl(var(--primary))", "hsl(var(--muted))"];
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Dashboard" description="Last 30 days of workspace activity." />
+      <PageHeader title="Tableau de bord" description="Activité de l'espace de travail sur les 30 derniers jours." />
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {metrics.map((m) => (
@@ -92,7 +93,7 @@ export default function Dashboard() {
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
-          <CardHeader><CardTitle className="text-base">Daily activity</CardTitle></CardHeader>
+          <CardHeader><CardTitle className="text-base">Activité quotidienne</CardTitle></CardHeader>
           <CardContent>
             <div className="h-64">
               <ResponsiveContainer width="100%" height="100%">
@@ -108,7 +109,7 @@ export default function Dashboard() {
         </Card>
 
         <Card>
-          <CardHeader><CardTitle className="text-base flex items-center gap-2"><Database className="h-4 w-4" />RAG coverage</CardTitle></CardHeader>
+          <CardHeader><CardTitle className="text-base flex items-center gap-2"><Database className="h-4 w-4" />Couverture RAG</CardTitle></CardHeader>
           <CardContent>
             <div className="h-64 relative">
               <ResponsiveContainer width="100%" height="100%">
@@ -128,23 +129,23 @@ export default function Dashboard() {
 
       <Card>
         <CardHeader className="flex flex-row items-center justify-between">
-          <CardTitle className="text-base">Recent documents</CardTitle>
-          <Link to="/documents"><Button variant="ghost" size="sm">View all</Button></Link>
+          <CardTitle className="text-base">Documents récents</CardTitle>
+          <Link to="/documents"><Button variant="ghost" size="sm">Voir tout</Button></Link>
         </CardHeader>
         <CardContent className="p-0">
           {docs.length === 0 ? (
-            <div className="p-10 text-center text-sm text-muted-foreground">No documents yet.</div>
+            <div className="p-10 text-center text-sm text-muted-foreground">Aucun document pour le moment.</div>
           ) : (
             <Table>
               <TableHeader>
-                <TableRow><TableHead>Name</TableHead><TableHead>Status</TableHead><TableHead>Date</TableHead></TableRow>
+                <TableRow><TableHead>Nom</TableHead><TableHead>Statut</TableHead><TableHead>Date</TableHead></TableRow>
               </TableHeader>
               <TableBody>
                 {docs.slice(0, 5).map((d) => (
                   <TableRow key={d.id}>
                     <TableCell className="font-medium">{d.name}</TableCell>
                     <TableCell><Badge variant="secondary" className="capitalize">{d.status}</Badge></TableCell>
-                    <TableCell className="text-sm text-muted-foreground">{format(new Date(d.created_at), "MMM d, yyyy")}</TableCell>
+                    <TableCell className="text-sm text-muted-foreground">{format(new Date(d.created_at), "d MMM yyyy", { locale: fr })}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -155,7 +156,7 @@ export default function Dashboard() {
 
       {leaderboard.length > 1 && (
         <Card>
-          <CardHeader><CardTitle className="text-base">Top contributors</CardTitle></CardHeader>
+          <CardHeader><CardTitle className="text-base">Meilleurs contributeurs</CardTitle></CardHeader>
           <CardContent className="space-y-2">
             {leaderboard.map((l, i) => (
               <div key={l.user_id} className="flex items-center justify-between rounded-md bg-muted/30 p-3">
@@ -163,7 +164,7 @@ export default function Dashboard() {
                   <div className="flex h-7 w-7 items-center justify-center rounded-full bg-primary/10 text-primary text-sm font-semibold">{i + 1}</div>
                   <div className="font-mono text-sm">{l.user_id.slice(0, 12)}…</div>
                 </div>
-                <Badge>{l.count} docs</Badge>
+                <Badge>{l.count} doc{l.count > 1 ? "s" : ""}</Badge>
               </div>
             ))}
           </CardContent>

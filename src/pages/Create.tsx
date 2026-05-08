@@ -13,11 +13,11 @@ import { Separator } from "@/components/ui/separator";
 import { supabase } from "@/integrations/supabase/client";
 
 const TEMPLATE_TYPES = [
-  { id: "contract", label: "Contract" },
+  { id: "contract", label: "Contrat" },
   { id: "nda", label: "NDA" },
-  { id: "invoice", label: "Invoice" },
-  { id: "letter", label: "Letter" },
-  { id: "custom", label: "Custom" },
+  { id: "invoice", label: "Facture" },
+  { id: "letter", label: "Lettre" },
+  { id: "custom", label: "Personnalisé" },
 ] as const;
 
 interface GeneratedField {
@@ -47,7 +47,7 @@ export default function Create() {
 
   async function generate() {
     if (prompt.trim().length < 10) {
-      toast.error("Describe your document in a bit more detail.");
+      toast.error("Décris ton document avec un peu plus de détails.");
       return;
     }
     setGenerating(true);
@@ -63,9 +63,9 @@ export default function Create() {
       }
       if (data?.error) throw new Error(data.error);
       setDoc(data as GeneratedDoc);
-      toast.success("Template generated.");
+      toast.success("Modèle généré.");
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to generate template");
+      toast.error(e instanceof Error ? e.message : "Échec de la génération du modèle");
     } finally {
       setGenerating(false);
     }
@@ -74,7 +74,7 @@ export default function Create() {
   async function send() {
     if (!doc) return;
     if (!signerEmail || !signerName) {
-      toast.error("Recipient name and email are required.");
+      toast.error("Le nom et l'e-mail du destinataire sont requis.");
       return;
     }
     setSending(true);
@@ -94,12 +94,12 @@ export default function Create() {
         throw new Error(detail);
       }
       if (data?.error) throw new Error(data.error);
-      toast.success(`Sent to ${signerEmail}`);
+      toast.success(`Envoyé à ${signerEmail}`);
       setSignerName("");
       setSignerEmail("");
       setMessage("");
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to send");
+      toast.error(e instanceof Error ? e.message : "Échec de l'envoi");
     } finally {
       setSending(false);
     }
@@ -108,14 +108,14 @@ export default function Create() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Create"
-        description="Describe what you need. AI generates a fillable PDF you can email for signature."
+        title="Créer"
+        description="Décris ce qu'il te faut. L'IA génère un PDF à remplir que tu peux envoyer pour signature."
       />
 
       <Card>
         <CardContent className="space-y-4 p-6">
           <div className="space-y-2">
-            <Label>Template type</Label>
+            <Label>Type de modèle</Label>
             <div className="flex flex-wrap gap-2">
               {TEMPLATE_TYPES.map((t) => (
                 <Button
@@ -132,11 +132,11 @@ export default function Create() {
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="prompt">Describe your document</Label>
+            <Label htmlFor="prompt">Décris ton document</Label>
             <Textarea
               id="prompt"
               rows={5}
-              placeholder="e.g. Mutual NDA between Acme Inc. and an independent contractor for a 12-month engagement covering product roadmap and customer data."
+              placeholder="ex. NDA mutuel entre Acme Inc. et un prestataire indépendant pour une mission de 12 mois couvrant la roadmap produit et les données clients."
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
             />
@@ -144,7 +144,7 @@ export default function Create() {
 
           <Button onClick={generate} disabled={generating} className="gap-2">
             {generating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-            {generating ? "Generating…" : "Generate fillable PDF"}
+            {generating ? "Génération…" : "Générer un PDF à remplir"}
           </Button>
         </CardContent>
       </Card>
@@ -158,7 +158,7 @@ export default function Create() {
                 <div>
                   <h3 className="font-semibold">{doc.title}</h3>
                   <p className="text-sm text-muted-foreground">
-                    {doc.fields.length} fillable field{doc.fields.length === 1 ? "" : "s"}
+                    {doc.fields.length} champ{doc.fields.length === 1 ? "" : "s"} à remplir
                   </p>
                 </div>
               </div>
@@ -166,7 +166,7 @@ export default function Create() {
                 <Button variant="outline" size="sm" asChild className="gap-2">
                   <a href={doc.signed_url} target="_blank" rel="noopener noreferrer">
                     <Download className="h-4 w-4" />
-                    Preview PDF
+                    Aperçu PDF
                   </a>
                 </Button>
               )}
@@ -174,14 +174,14 @@ export default function Create() {
 
             {doc.signed_url && (
               <iframe
-                title="PDF preview"
+                title="Aperçu PDF"
                 src={doc.signed_url}
                 className="h-[480px] w-full rounded-md border bg-muted"
               />
             )}
 
             <div>
-              <Label className="mb-2 block">Detected fields</Label>
+              <Label className="mb-2 block">Champs détectés</Label>
               <div className="flex flex-wrap gap-2">
                 {doc.fields.map((f) => (
                   <Badge key={f.name} variant="secondary">
@@ -194,41 +194,41 @@ export default function Create() {
             <Separator />
 
             <div className="space-y-3">
-              <h4 className="font-semibold">Send for signature</h4>
+              <h4 className="font-semibold">Envoyer pour signature</h4>
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-2">
-                  <Label htmlFor="signer-name">Recipient name</Label>
+                  <Label htmlFor="signer-name">Nom du destinataire</Label>
                   <Input
                     id="signer-name"
                     value={signerName}
                     onChange={(e) => setSignerName(e.target.value)}
-                    placeholder="Jane Doe"
+                    placeholder="Marie Dupont"
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="signer-email">Recipient email</Label>
+                  <Label htmlFor="signer-email">E-mail du destinataire</Label>
                   <Input
                     id="signer-email"
                     type="email"
                     value={signerEmail}
                     onChange={(e) => setSignerEmail(e.target.value)}
-                    placeholder="jane@example.com"
+                    placeholder="marie@exemple.com"
                   />
                 </div>
               </div>
               <div className="space-y-2">
-                <Label htmlFor="msg">Message (optional)</Label>
+                <Label htmlFor="msg">Message (optionnel)</Label>
                 <Textarea
                   id="msg"
                   rows={3}
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
-                  placeholder="Hi Jane, please review and sign at your convenience."
+                  placeholder="Bonjour Marie, merci de relire et signer dès que possible."
                 />
               </div>
               <Button onClick={send} disabled={sending} className="gap-2">
                 {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-                {sending ? "Sending…" : "Send for signature"}
+                {sending ? "Envoi…" : "Envoyer pour signature"}
               </Button>
             </div>
           </CardContent>
