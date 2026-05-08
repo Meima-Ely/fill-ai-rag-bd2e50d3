@@ -40,7 +40,7 @@ export default function Auth() {
     });
     setBusy(false);
     if (error) return toast.error(error.message);
-    toast.success("Check your email to confirm your account.");
+    toast.success("Vérifie ton e-mail pour confirmer ton compte.");
   };
 
   return (
@@ -54,14 +54,14 @@ export default function Auth() {
             </div>
             <div>
               <h1 className="text-lg font-semibold">FillAI v2</h1>
-              <p className="text-xs text-muted-foreground">Sign in to continue</p>
+              <p className="text-xs text-muted-foreground">Connecte-toi pour continuer</p>
             </div>
           </div>
 
           <Tabs defaultValue="signin">
             <TabsList className="grid w-full grid-cols-2">
-              <TabsTrigger value="signin">Sign in</TabsTrigger>
-              <TabsTrigger value="signup">Sign up</TabsTrigger>
+              <TabsTrigger value="signin">Connexion</TabsTrigger>
+              <TabsTrigger value="signup">Inscription</TabsTrigger>
             </TabsList>
 
             <Button
@@ -76,19 +76,19 @@ export default function Auth() {
                 });
                 if (result.error) {
                   setBusy(false);
-                  toast.error(result.error.message ?? "Google sign-in failed");
+                  toast.error(result.error.message ?? "Échec de la connexion Google");
                   return;
                 }
                 if (result.redirected) return;
                 navigate("/dashboard");
               }}
             >
-              Continue with Google
+              Continuer avec Google
             </Button>
 
             <div className="my-4 flex items-center gap-2 text-xs text-muted-foreground">
               <div className="h-px flex-1 bg-border" />
-              <span>or</span>
+              <span>ou</span>
               <div className="h-px flex-1 bg-border" />
             </div>
 
@@ -96,29 +96,29 @@ export default function Auth() {
             <TabsContent value="signin">
               <form onSubmit={handleSignIn} className="mt-4 space-y-3">
                 <div className="space-y-2">
-                  <Label htmlFor="email-in">Email</Label>
+                  <Label htmlFor="email-in">E-mail</Label>
                   <Input id="email-in" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="pw-in">Password</Label>
+                  <Label htmlFor="pw-in">Mot de passe</Label>
                   <Input id="pw-in" type="password" required value={password} onChange={(e) => setPassword(e.target.value)} />
                 </div>
-                <Button type="submit" className="w-full" disabled={busy}>Sign in</Button>
+                <Button type="submit" className="w-full" disabled={busy}>Se connecter</Button>
                 <button
                   type="button"
                   onClick={async () => {
-                    if (!email) return toast.error("Enter your email first");
+                    if (!email) return toast.error("Saisis d'abord ton e-mail");
                     setBusy(true);
                     const { error } = await supabase.auth.resetPasswordForEmail(email, {
                       redirectTo: `${window.location.origin}/reset-password`,
                     });
                     setBusy(false);
                     if (error) return toast.error(error.message);
-                    toast.success("Check your email for the reset link.");
+                    toast.success("Vérifie ton e-mail pour le lien de réinitialisation.");
                   }}
                   className="w-full text-center text-xs text-muted-foreground underline-offset-4 hover:underline"
                 >
-                  Forgot password?
+                  Mot de passe oublié ?
                 </button>
               </form>
             </TabsContent>
@@ -126,14 +126,14 @@ export default function Auth() {
             <TabsContent value="signup">
               <form onSubmit={handleSignUp} className="mt-4 space-y-3">
                 <div className="space-y-2">
-                  <Label htmlFor="email-up">Email</Label>
+                  <Label htmlFor="email-up">E-mail</Label>
                   <Input id="email-up" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="pw-up">Password</Label>
+                  <Label htmlFor="pw-up">Mot de passe</Label>
                   <Input id="pw-up" type="password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} />
                 </div>
-                <Button type="submit" className="w-full" disabled={busy}>Create account</Button>
+                <Button type="submit" className="w-full" disabled={busy}>Créer un compte</Button>
               </form>
             </TabsContent>
           </Tabs>

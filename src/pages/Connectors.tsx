@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Loader2, Plug, CheckCircle2, AlertCircle, Settings2, Send, ExternalLink, Mail, HardDrive, FileText, BookOpen, Hash, Table as TableIcon } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
+import { fr } from "date-fns/locale";
 
 import { PageHeader } from "@/components/PageHeader";
 import { Card, CardContent } from "@/components/ui/card";
@@ -35,22 +36,22 @@ type Meta = {
 };
 
 const META: Meta[] = [
-  { id: "gmail", name: "Gmail", description: "Send filled documents directly from your Gmail account.", icon: Mail, permissions: ["send", "read labels"], managed: true },
-  { id: "google_drive", name: "Google Drive", description: "Save signed PDFs to a FillAI folder and share a link.", icon: HardDrive, permissions: ["read", "write"], managed: true },
-  { id: "google_docs", name: "Google Docs", description: "Open .docx files in Google Docs after fill.", icon: FileText, permissions: ["read", "write"], managed: true },
-  { id: "notion", name: "Notion", description: "Push document metadata as a row in a Notion database.", icon: BookOpen, permissions: ["read", "write databases"], managed: true,
+  { id: "gmail", name: "Gmail", description: "Envoie tes documents remplis directement depuis ton compte Gmail.", icon: Mail, permissions: ["envoi", "lecture des libellés"], managed: true },
+  { id: "google_drive", name: "Google Drive", description: "Enregistre les PDF signés dans un dossier FillAI et partage un lien.", icon: HardDrive, permissions: ["lecture", "écriture"], managed: true },
+  { id: "google_docs", name: "Google Docs", description: "Ouvre les fichiers .docx dans Google Docs après remplissage.", icon: FileText, permissions: ["lecture", "écriture"], managed: true },
+  { id: "notion", name: "Notion", description: "Ajoute les métadonnées du document comme une ligne dans une base Notion.", icon: BookOpen, permissions: ["lecture", "écriture des bases"], managed: true,
     configurable: [
-      { key: "database_id", label: "Database ID", placeholder: "32-char Notion DB id" },
+      { key: "database_id", label: "ID de la base", placeholder: "ID Notion à 32 caractères" },
     ] },
-  { id: "slack", name: "Slack", description: "Send notifications via incoming webhook (no OAuth).", icon: Hash, permissions: ["send"], managed: false,
+  { id: "slack", name: "Slack", description: "Envoie des notifications via webhook entrant (sans OAuth).", icon: Hash, permissions: ["envoi"], managed: false,
     configurable: [
-      { key: "webhook_url", label: "Webhook URL", placeholder: "https://hooks.slack.com/services/..." },
+      { key: "webhook_url", label: "URL du webhook", placeholder: "https://hooks.slack.com/services/..." },
     ] },
-  { id: "airtable", name: "Airtable", description: "Push field values to an Airtable table.", icon: TableIcon, permissions: ["write"], managed: false,
+  { id: "airtable", name: "Airtable", description: "Pousse les valeurs des champs vers une table Airtable.", icon: TableIcon, permissions: ["écriture"], managed: false,
     configurable: [
-      { key: "api_key", label: "Personal access token", placeholder: "patXXXXXXXXXXXXXX", type: "password" },
-      { key: "base_id", label: "Base ID", placeholder: "appXXXXXXXXXXXXXX" },
-      { key: "table_id", label: "Table name or ID", placeholder: "Documents" },
+      { key: "api_key", label: "Jeton d'accès personnel", placeholder: "patXXXXXXXXXXXXXX", type: "password" },
+      { key: "base_id", label: "ID de la base", placeholder: "appXXXXXXXXXXXXXX" },
+      { key: "table_id", label: "Nom ou ID de la table", placeholder: "Documents" },
     ] },
 ];
 
@@ -109,7 +110,7 @@ export default function Connectors() {
         .insert({ workspace_id: workspaceId, provider: p.id, config, status: "connected", created_by: u.user!.id });
       if (error) { toast.error(error.message); return; }
     }
-    toast.success(`${p.name} connected`);
+    toast.success(`${p.name} connecté`);
     setConfigFor(null);
     refresh(workspaceId);
   }
@@ -120,7 +121,7 @@ export default function Connectors() {
     if (row) {
       await supabase.from("workspace_connectors").delete().eq("id", row.id);
     }
-    toast.success(`${p.name} disconnected`);
+    toast.success(`${p.name} déconnecté`);
     refresh(workspaceId);
   }
 
@@ -136,22 +137,22 @@ export default function Connectors() {
         const row = byProvider[p.id];
         const patch = ok
           ? { last_sync_at: new Date().toISOString(), last_error: null }
-          : { last_error: (data as any)?.detail || "Failed", error_count: (row?.error_count || 0) + 1 };
+          : { last_error: (data as any)?.detail || "Échec", error_count: (row?.error_count || 0) + 1 };
         if (row) await supabase.from("workspace_connectors").update(patch).eq("id", row.id);
         await refresh(workspaceId);
       }
-      ok ? toast.success(`${p.name} OK`) : toast.error(`${p.name}: ${(data as any)?.detail || "Failed"}`);
+      ok ? toast.success(`${p.name} OK`) : toast.error(`${p.name} : ${(data as any)?.detail || "Échec"}`);
     } catch (e: any) {
       toast.error(e.message);
     } finally { setTesting(null); }
   }
 
-  if (loading) return <div className="p-6 text-muted-foreground">Loading…</div>;
-  if (!workspaceId) return <div className="p-6 text-muted-foreground">Create a workspace first.</div>;
+  if (loading) return <div className="p-6 text-muted-foreground">Chargement…</div>;
+  if (!workspaceId) return <div className="p-6 text-muted-foreground">Crée d'abord un espace de travail.</div>;
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Connectors" description="Connect FillAI to your favorite tools." />
+      <PageHeader title="Connecteurs" description="Connecte FillAI à tes outils préférés." />
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {META.map((p) => {
@@ -168,7 +169,7 @@ export default function Connectors() {
                     <div>
                       <h3 className="font-semibold">{p.name}</h3>
                       <Badge variant={connected ? "default" : "secondary"} className="mt-1">
-                        {connected ? <><CheckCircle2 className="mr-1 h-3 w-3" />Connected</> : "Not connected"}
+                        {connected ? <><CheckCircle2 className="mr-1 h-3 w-3" />Connecté</> : "Non connecté"}
                       </Badge>
                     </div>
                   </div>
@@ -182,11 +183,11 @@ export default function Connectors() {
                 {row && (
                   <div className="space-y-1 text-xs text-muted-foreground border-t pt-2">
                     {row.last_sync_at && (
-                      <div>Last sync: {format(new Date(row.last_sync_at), "MMM d, HH:mm")}</div>
+                      <div>Dernière synchro : {format(new Date(row.last_sync_at), "d MMM HH:mm", { locale: fr })}</div>
                     )}
                     {row.error_count > 0 && (
                       <div className="text-destructive flex items-center gap-1">
-                        <AlertCircle className="h-3 w-3" /> {row.error_count} error{row.error_count > 1 ? "s" : ""}
+                        <AlertCircle className="h-3 w-3" /> {row.error_count} erreur{row.error_count > 1 ? "s" : ""}
                       </div>
                     )}
                   </div>
@@ -195,17 +196,17 @@ export default function Connectors() {
                   {p.managed ? (
                     <>
                       {!env[p.id] ? (
-                        <Button size="sm" onClick={() => toast.info(`Ask the Lovable assistant to connect ${p.name}.`)}>
-                          <Plug className="mr-2 h-3 w-3" /> Connect
+                        <Button size="sm" onClick={() => toast.info(`Demande à l'assistant Lovable de connecter ${p.name}.`)}>
+                          <Plug className="mr-2 h-3 w-3" /> Connecter
                         </Button>
                       ) : (
                         <>
                           {p.configurable && (
                             <Button size="sm" variant="outline" onClick={() => setConfigFor(p)}>
-                              <Settings2 className="mr-2 h-3 w-3" /> Configure
+                              <Settings2 className="mr-2 h-3 w-3" /> Configurer
                             </Button>
                           )}
-                          <Button size="sm" variant="ghost" onClick={() => disconnect(p)}>Disconnect</Button>
+                          <Button size="sm" variant="ghost" onClick={() => disconnect(p)}>Déconnecter</Button>
                         </>
                       )}
                     </>
@@ -214,13 +215,13 @@ export default function Connectors() {
                       {connected ? (
                         <>
                           <Button size="sm" variant="outline" onClick={() => setConfigFor(p)}>
-                            <Settings2 className="mr-2 h-3 w-3" /> Edit config
+                            <Settings2 className="mr-2 h-3 w-3" /> Modifier la config
                           </Button>
-                          <Button size="sm" variant="ghost" onClick={() => disconnect(p)}>Disconnect</Button>
+                          <Button size="sm" variant="ghost" onClick={() => disconnect(p)}>Déconnecter</Button>
                         </>
                       ) : (
                         <Button size="sm" onClick={() => setConfigFor(p)}>
-                          <Plug className="mr-2 h-3 w-3" /> Connect
+                          <Plug className="mr-2 h-3 w-3" /> Connecter
                         </Button>
                       )}
                     </>
@@ -228,7 +229,7 @@ export default function Connectors() {
                   {connected && (
                     <Button size="sm" variant="outline" onClick={() => test(p)} disabled={testing === p.id}>
                       {testing === p.id ? <Loader2 className="mr-2 h-3 w-3 animate-spin" /> : <Send className="mr-2 h-3 w-3" />}
-                      Test
+                      Tester
                     </Button>
                   )}
                 </div>
@@ -242,7 +243,7 @@ export default function Connectors() {
         <CardContent className="p-5 text-sm text-muted-foreground space-y-1">
           <p className="flex items-center gap-2">
             <ExternalLink className="h-4 w-4" />
-            For Gmail, Google Drive, Google Docs, and Notion: ask the Lovable assistant to "connect Gmail" (or Drive / Notion). Once authorized, the card here will switch to <span className="text-foreground">Connected</span>.
+            Pour Gmail, Google Drive, Google Docs et Notion : demande à l'assistant Lovable de « connecter Gmail » (ou Drive / Notion). Une fois autorisé, la carte ici passera à <span className="text-foreground">Connecté</span>.
           </p>
         </CardContent>
       </Card>
@@ -267,7 +268,7 @@ function ConfigDialog({ provider, initial, onClose, onSave }: {
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Configure {provider.name}</DialogTitle>
+          <DialogTitle>Configurer {provider.name}</DialogTitle>
         </DialogHeader>
         <div className="space-y-3">
           {provider.configurable?.map((f) => (
@@ -283,8 +284,8 @@ function ConfigDialog({ provider, initial, onClose, onSave }: {
           ))}
         </div>
         <DialogFooter>
-          <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button onClick={() => onSave(vals)}>Save</Button>
+          <Button variant="ghost" onClick={onClose}>Annuler</Button>
+          <Button onClick={() => onSave(vals)}>Enregistrer</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
