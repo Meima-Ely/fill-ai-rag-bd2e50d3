@@ -543,7 +543,6 @@ export default function Rag() {
                         <Input
                           value={(profile?.[f.key] as string) ?? ""}
                           onChange={(e) => setProfile((p) => p ? { ...p, [f.key]: e.target.value } : p)}
-                          onBlur={(e) => updateProfileField(f.key, e.target.value)}
                         />
                         {stamp && (
                           <p className="text-[10px] text-muted-foreground">
