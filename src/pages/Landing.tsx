@@ -23,48 +23,48 @@ import { useStripeCheckout } from "@/hooks/useStripeCheckout";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 
 const FEATURES = [
-  { icon: Brain, title: "AI-Powered Detection", desc: "Detects every field — even on scanned PDFs — using vision models." },
-  { icon: Sparkles, title: "Smart RAG Memory", desc: "Learns from your data and auto-fills the next document for you." },
-  { icon: FileText, title: "DocuSign-like Editor", desc: "Click any zone for manual control, drag-and-drop signatures." },
-  { icon: PenTool, title: "E-Signature Built-in", desc: "Legally valid signatures with audit trail. No third-party needed." },
-  { icon: Mail, title: "Branded Emails", desc: "AI writes the email using your brand colors, logo and signature." },
-  { icon: Plug, title: "10+ Integrations", desc: "Gmail, Drive, Notion, Slack, HubSpot, Airtable and more." },
+  { icon: Brain, title: "Détection par IA", desc: "Détecte chaque champ — même sur les PDF scannés — grâce aux modèles de vision." },
+  { icon: Sparkles, title: "Mémoire RAG intelligente", desc: "Apprend de tes données et remplit automatiquement le document suivant." },
+  { icon: FileText, title: "Éditeur façon DocuSign", desc: "Clique sur n'importe quelle zone pour un contrôle manuel, glisse-dépose tes signatures." },
+  { icon: PenTool, title: "Signature électronique intégrée", desc: "Signatures juridiquement valides avec piste d'audit. Aucun tiers requis." },
+  { icon: Mail, title: "E-mails à ta marque", desc: "L'IA rédige l'e-mail avec tes couleurs, ton logo et ta signature." },
+  { icon: Plug, title: "10+ intégrations", desc: "Gmail, Drive, Notion, Slack, HubSpot, Airtable et plus encore." },
 ];
 
 const STEPS = [
-  { icon: UploadIcon, label: "Upload" },
-  { icon: Brain, label: "Analyze" },
-  { icon: Sparkles, label: "Fill" },
-  { icon: PenTool, label: "Sign" },
-  { icon: Send, label: "Send" },
+  { icon: UploadIcon, label: "Téléverser" },
+  { icon: Brain, label: "Analyser" },
+  { icon: Sparkles, label: "Remplir" },
+  { icon: PenTool, label: "Signer" },
+  { icon: Send, label: "Envoyer" },
 ];
 
 const PLANS = [
   {
     id: "free",
-    name: "Free",
+    name: "Gratuit",
     price: "0€",
-    cadence: "/month",
-    features: ["10 documents / month", "1 user", "Basic RAG (5 sources)", "E-signature included"],
-    cta: "Start for free",
+    cadence: "/mois",
+    features: ["10 documents / mois", "1 utilisateur", "RAG de base (5 sources)", "Signature électronique incluse"],
+    cta: "Commencer gratuitement",
     highlight: false,
   },
   {
     id: "pro",
     name: "Pro",
     price: "29€",
-    cadence: "/month",
-    features: ["200 documents / month", "5 users", "Unlimited RAG sources", "All connectors", "Branded emails"],
-    cta: "Subscribe to Pro",
+    cadence: "/mois",
+    features: ["200 documents / mois", "5 utilisateurs", "Sources RAG illimitées", "Tous les connecteurs", "E-mails à ta marque"],
+    cta: "Passer au Pro",
     highlight: true,
   },
   {
     id: "enterprise",
-    name: "Enterprise",
-    price: "Custom",
+    name: "Entreprise",
+    price: "Sur devis",
     cadence: "",
-    features: ["Unlimited everything", "SSO / SAML", "Dedicated support", "On-premise option", "SLA 99.9%"],
-    cta: "Contact sales",
+    features: ["Tout en illimité", "SSO / SAML", "Support dédié", "Option on-premise", "SLA 99,9 %"],
+    cta: "Contacter les ventes",
     highlight: false,
   },
 ];
@@ -94,7 +94,7 @@ export default function Landing() {
   };
 
   useEffect(() => {
-    document.title = "FillAI — AI-Powered PDF Form Filler with E-Signature";
+    document.title = "FillAI — Remplissage de formulaires PDF par IA avec signature électronique";
 
     const setMeta = (name: string, content: string, attr: "name" | "property" = "name") => {
       let el = document.querySelector(`meta[${attr}="${name}"]`) as HTMLMetaElement | null;
@@ -108,12 +108,12 @@ export default function Landing() {
 
     setMeta(
       "description",
-      "Fill any PDF or Word form automatically using AI. Detect fields, sign, and send — all in 60 seconds.",
+      "Remplis n'importe quel formulaire PDF ou Word automatiquement grâce à l'IA. Détecte les champs, signe et envoie — le tout en 60 secondes.",
     );
-    setMeta("og:title", "FillAI — AI-Powered PDF Form Filler with E-Signature", "property");
+    setMeta("og:title", "FillAI — Remplissage de formulaires PDF par IA avec signature électronique", "property");
     setMeta(
       "og:description",
-      "Upload a form, let AI fill it from your data, sign it and send it — all in one workflow.",
+      "Téléverse un formulaire, laisse l'IA le remplir avec tes données, signe-le et envoie-le — tout dans un seul flux.",
       "property",
     );
     setMeta("og:image", ogImage, "property");
@@ -137,7 +137,7 @@ export default function Landing() {
       applicationCategory: "BusinessApplication",
       operatingSystem: "Web",
       description:
-        "AI-powered PDF form filler with built-in e-signature. Detect, fill, sign and send any document in 60 seconds.",
+        "Remplisseur de formulaires PDF par IA avec signature électronique intégrée. Détecte, remplis, signe et envoie n'importe quel document en 60 secondes.",
       offers: { "@type": "Offer", price: "0", priceCurrency: "EUR" },
       aggregateRating: { "@type": "AggregateRating", ratingValue: "4.9", ratingCount: "120" },
     });
@@ -159,14 +159,14 @@ export default function Landing() {
             FillAI
           </Link>
           <nav className="hidden gap-8 text-sm text-muted-foreground md:flex">
-            <a href="#features" className="hover:text-foreground">Features</a>
-            <a href="#how" className="hover:text-foreground">How it works</a>
-            <a href="#pricing" className="hover:text-foreground">Pricing</a>
+            <a href="#features" className="hover:text-foreground">Fonctionnalités</a>
+            <a href="#how" className="hover:text-foreground">Comment ça marche</a>
+            <a href="#pricing" className="hover:text-foreground">Tarifs</a>
             <Link to="/docs/api" className="hover:text-foreground">API</Link>
           </nav>
           <div className="flex items-center gap-2">
-            <Link to="/auth"><Button variant="ghost" size="sm">Sign in</Button></Link>
-            <Link to="/auth"><Button size="sm">Start free</Button></Link>
+            <Link to="/auth"><Button variant="ghost" size="sm">Se connecter</Button></Link>
+            <Link to="/auth"><Button size="sm">Commencer gratuitement</Button></Link>
           </div>
         </div>
       </header>
@@ -179,26 +179,26 @@ export default function Landing() {
             <div className="animate-fade-in">
               <Badge variant="secondary" className="mb-6">
                 <CheckCircle2 className="mr-1 h-3 w-3" />
-                Built during BraindCode Hackathon — 100% accuracy on first test
+                Construit pendant le hackathon BraindCode — 100 % de précision au premier test
               </Badge>
               <h1 className="text-4xl font-bold tracking-tight md:text-6xl">
-                Fill any document in <span className="bg-gradient-to-r from-primary to-primary/60 bg-clip-text text-transparent">60 seconds.</span> With AI.
+                Remplis n'importe quel document en <span className="bg-gradient-to-r from-primary to-primary/60 bg-clip-text text-transparent">60 secondes.</span> Avec l'IA.
               </h1>
               <p className="mt-6 text-lg text-muted-foreground md:text-xl">
-                Upload a PDF or Word form, let AI detect every field, fill it from your data,
-                sign it, and send it — all in one workflow.
+                Téléverse un formulaire PDF ou Word, laisse l'IA détecter chaque champ, le remplir avec tes données,
+                le signer et l'envoyer — le tout dans un seul flux.
               </p>
               <div className="mt-8 flex flex-wrap gap-3">
                 <Link to="/auth">
                   <Button size="lg" className="gap-2">
-                    Start for free <ArrowRight className="h-4 w-4" />
+                    Commencer gratuitement <ArrowRight className="h-4 w-4" />
                   </Button>
                 </Link>
                 <Button size="lg" variant="outline" className="gap-2" onClick={() => setVideoOpen(true)}>
-                  <Play className="h-4 w-4" /> Watch demo
+                  <Play className="h-4 w-4" /> Voir la démo
                 </Button>
               </div>
-              <p className="mt-4 text-xs text-muted-foreground">No credit card required · Free forever plan</p>
+              <p className="mt-4 text-xs text-muted-foreground">Aucune carte bancaire requise · Plan gratuit à vie</p>
             </div>
 
             {/* Animated demo */}
@@ -212,9 +212,9 @@ export default function Landing() {
                 </div>
                 <div className="space-y-3">
                   {[
-                    { label: "Full name", value: "Jane Doe", delay: 0 },
-                    { label: "Email", value: "jane@acme.io", delay: 200 },
-                    { label: "Company", value: "Acme Inc.", delay: 400 },
+                    { label: "Nom complet", value: "Jane Doe", delay: 0 },
+                    { label: "E-mail", value: "jane@acme.io", delay: 200 },
+                    { label: "Entreprise", value: "Acme Inc.", delay: 400 },
                     { label: "SIRET", value: "552 100 554 00013", delay: 600 },
                     { label: "Date", value: "2026-05-05", delay: 800 },
                   ].map((f) => (
@@ -230,7 +230,7 @@ export default function Landing() {
                   ))}
                   <div className="flex items-center gap-2 rounded-md border border-primary/30 bg-primary/5 p-3 text-sm">
                     <CheckCircle2 className="h-4 w-4 text-primary" />
-                    <span>5 fields filled · ready to sign</span>
+                    <span>5 champs remplis · prêt à signer</span>
                   </div>
                 </div>
               </Card>
@@ -240,7 +240,7 @@ export default function Landing() {
           {/* Logos */}
           <div className="mt-20">
             <p className="text-center text-xs uppercase tracking-wider text-muted-foreground">
-              Works with the tools you already use
+              Compatible avec les outils que tu utilises déjà
             </p>
             <div className="mt-6 flex flex-wrap items-center justify-center gap-x-10 gap-y-4 text-sm font-medium text-muted-foreground">
               {["Gmail", "Google Drive", "Notion", "Slack", "HubSpot", "Airtable", "DocuSign", "Zapier"].map((n) => (
@@ -254,9 +254,9 @@ export default function Landing() {
       {/* Features */}
       <section id="features" className="mx-auto max-w-7xl px-6 py-24">
         <div className="mx-auto max-w-2xl text-center">
-          <h2 className="text-3xl font-bold md:text-4xl">Everything you need to kill paperwork</h2>
+          <h2 className="text-3xl font-bold md:text-4xl">Tout ce qu'il te faut pour en finir avec la paperasse</h2>
           <p className="mt-4 text-muted-foreground">
-            From detection to signature delivery — one platform replaces six.
+            De la détection à l'envoi des signatures — une plateforme en remplace six.
           </p>
         </div>
         <div className="mt-12 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
@@ -276,8 +276,8 @@ export default function Landing() {
       <section id="how" className="border-y border-border/50 bg-muted/30 py-24">
         <div className="mx-auto max-w-7xl px-6">
           <div className="mx-auto max-w-2xl text-center">
-            <h2 className="text-3xl font-bold md:text-4xl">From upload to signed in 60 seconds</h2>
-            <p className="mt-4 text-muted-foreground">5 steps. Zero manual entry.</p>
+            <h2 className="text-3xl font-bold md:text-4xl">Du téléversement à la signature en 60 secondes</h2>
+            <p className="mt-4 text-muted-foreground">5 étapes. Zéro saisie manuelle.</p>
           </div>
           <div className="mt-12 grid gap-4 md:grid-cols-5">
             {STEPS.map((s, i) => (
@@ -286,7 +286,7 @@ export default function Landing() {
                   <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary text-primary-foreground">
                     <s.icon className="h-5 w-5" />
                   </div>
-                  <div className="text-xs uppercase tracking-wider text-muted-foreground">Step {i + 1}</div>
+                  <div className="text-xs uppercase tracking-wider text-muted-foreground">Étape {i + 1}</div>
                   <div className="font-semibold">{s.label}</div>
                 </Card>
                 {i < STEPS.length - 1 && (
@@ -302,18 +302,18 @@ export default function Landing() {
       <section className="border-y border-border/50 bg-muted/30 py-20">
         <div className="mx-auto max-w-4xl px-6 text-center">
           <div className="inline-flex items-center gap-2 rounded-full border bg-background px-3 py-1 text-xs font-medium">
-            <span className="h-1.5 w-1.5 rounded-full bg-primary animate-pulse" /> MCP-ready
+            <span className="h-1.5 w-1.5 rounded-full bg-primary animate-pulse" /> Compatible MCP
           </div>
-          <h2 className="mt-4 text-3xl font-bold md:text-4xl">Connect FillAI to your AI agents</h2>
+          <h2 className="mt-4 text-3xl font-bold md:text-4xl">Connecte FillAI à tes agents IA</h2>
           <p className="mt-4 text-muted-foreground">
-            FillAI ships a Model Context Protocol server. Plug it into Claude Desktop, Cursor, or any MCP-compatible agent
-            and let your AI fill, sign, and send documents on your behalf.
+            FillAI fournit un serveur Model Context Protocol. Branche-le sur Claude Desktop, Cursor ou n'importe quel agent compatible MCP
+            et laisse ton IA remplir, signer et envoyer des documents à ta place.
           </p>
           <div className="mt-6 flex flex-wrap items-center justify-center gap-6 text-sm text-muted-foreground">
             <span>Claude Desktop</span><span>·</span><span>Cursor</span><span>·</span><span>ChatGPT Agents</span>
           </div>
           <Link to="/docs/mcp" className="mt-8 inline-block">
-            <Button variant="outline">Read the MCP docs →</Button>
+            <Button variant="outline">Lire la doc MCP →</Button>
           </Link>
         </div>
       </section>
@@ -321,8 +321,8 @@ export default function Landing() {
       {/* Pricing */}
       <section id="pricing" className="mx-auto max-w-7xl px-6 py-24">
         <div className="mx-auto max-w-2xl text-center">
-          <h2 className="text-3xl font-bold md:text-4xl">Simple, transparent pricing</h2>
-          <p className="mt-4 text-muted-foreground">Start free. Upgrade when you scale.</p>
+          <h2 className="text-3xl font-bold md:text-4xl">Tarification simple et transparente</h2>
+          <p className="mt-4 text-muted-foreground">Commence gratuitement. Passe au niveau supérieur quand tu grandis.</p>
         </div>
         <div className="mt-12 grid gap-6 md:grid-cols-3">
           {PLANS.map((p) => (
@@ -331,7 +331,7 @@ export default function Landing() {
               className={`relative p-8 ${p.highlight ? "border-primary shadow-lg shadow-primary/10" : ""}`}
             >
               {p.highlight && (
-                <Badge className="absolute -top-3 left-1/2 -translate-x-1/2">Most popular</Badge>
+                <Badge className="absolute -top-3 left-1/2 -translate-x-1/2">Le plus populaire</Badge>
               )}
               <h3 className="text-lg font-semibold">{p.name}</h3>
               <div className="mt-4 flex items-baseline gap-1">
@@ -361,13 +361,13 @@ export default function Landing() {
       {/* CTA */}
       <section className="mx-auto max-w-4xl px-6 pb-24">
         <Card className="bg-gradient-to-br from-primary/10 via-card to-card p-12 text-center">
-          <h2 className="text-3xl font-bold md:text-4xl">Ready to end paperwork?</h2>
+          <h2 className="text-3xl font-bold md:text-4xl">Prêt à en finir avec la paperasse ?</h2>
           <p className="mt-4 text-muted-foreground">
-            Join teams shipping filled, signed documents in under a minute.
+            Rejoins les équipes qui livrent des documents remplis et signés en moins d'une minute.
           </p>
           <Link to="/auth">
             <Button size="lg" className="mt-8 gap-2">
-              Start for free <ArrowRight className="h-4 w-4" />
+              Commencer gratuitement <ArrowRight className="h-4 w-4" />
             </Button>
           </Link>
         </Card>
@@ -376,9 +376,9 @@ export default function Landing() {
       {/* Footer */}
       <footer className="border-t border-border/50 py-10">
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-6 text-sm text-muted-foreground md:flex-row">
-          <p>© {new Date().getFullYear()} FillAI by BraindCode. All rights reserved.</p>
+          <p>© {new Date().getFullYear()} FillAI par BraindCode. Tous droits réservés.</p>
           <div className="flex gap-6">
-            <Link to="/docs/api" className="hover:text-foreground">API docs</Link>
+            <Link to="/docs/api" className="hover:text-foreground">Doc API</Link>
             <a href="mailto:hello@braindcode.com" className="hover:text-foreground">Contact</a>
           </div>
         </div>
@@ -394,7 +394,7 @@ export default function Landing() {
             <button
               onClick={() => setVideoOpen(false)}
               className="absolute -top-10 right-0 text-primary-foreground"
-              aria-label="Close"
+              aria-label="Fermer"
             >
               <X className="h-6 w-6" />
             </button>
