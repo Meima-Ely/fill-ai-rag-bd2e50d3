@@ -41,7 +41,7 @@ Deno.serve(async (req) => {
       return json({ error: "Invitation expirée" }, 400);
     }
     if (userEmail && userEmail !== inv.email.toLowerCase()) {
-      return json({ error: 'L'e-mail de l'invitation ne correspond pas à ton compte" }, 403);
+      return json({ error: "L'e-mail de l'invitation ne correspond pas à ton compte" }, 403);
     }
 
     await admin.from("workspace_members").upsert(
