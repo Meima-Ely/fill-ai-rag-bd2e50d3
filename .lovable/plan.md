@@ -1,24 +1,34 @@
-## Add "Save profile" button to Knowledge Base
+# Fix AI Suggest to use real profile data
 
-### Change in `src/pages/Rag.tsx`
+## Problem
+`suggest-field-value` ignores `user_profiles` and asks the LLM for a generic example, which returns "John" for a name field, etc.
 
-1. Remove the per-field `onBlur={updateProfileField(...)}` auto-save on the 13 standard profile inputs (lines ~526-530). Inputs continue updating local `profile` state via `onChange` only.
-2. Add `saving` state and a `handleSaveProfile` function that upserts all 13 fields plus `field_updated_at` stamps in one call:
-   ```ts
-   await supabase.from("user_profiles").upsert({
-     user_id: user.id,
-     first_name, last_name, email, phone,
-     address, city, postal_code, country,
-     company, job_title, siret, tva_number, iban,
-     field_updated_at: { ...stamps for changed keys },
-     updated_at: new Date().toISOString(),
-   });
-   ```
-   On success: `toast.success("Profile saved")` and refresh `field_updated_at` stamps so the "updated X ago" labels stay accurate.
-3. Add a "Save profile" button at the bottom of the Profile card (after the Custom fields block, line ~575), right-aligned, with a loading spinner while `saving`.
-4. Leave custom fields and `handleEnrich` flow as-is (they already persist on their own actions).
+## Fix
+In `supabase/functions/suggest-field-value/index.ts`:
 
-### Why
-The current UX silently saves on blur, which is invisible to users. An explicit Save button gives clear feedback and batches all 13 fields into one upsert.
+1. After authenticating the user, load their `user_profiles` row (service-role client, filtered by `user_id`) plus their `custom_fields`.
+2. Build a normalized field key from `field_name` (lowercase, strip punctuation/accents) and try a direct match against the profile before calling the LLM.
 
-No schema, RLS, or backend changes required — `user_profiles` already supports authenticated user upserts.
+   Mapping (case-insensitive, matches any variant containing these terms):
+   - given name / first name / prénom / firstname → `first_name`
+   - family name / last name / surname / nom → `last_name`
+   - full name / name → `${first_name} ${last_name}`
+   - email / e-mail / courriel → `email`
+   - phone / tel / mobile / téléphone → `phone`
+   - address / street / adresse → `address`
+   - city / town / ville → `city`
+   - postal / zip / cp / code postal → `postal_code`
+   - country / pays → `country`
+   - company / société / entreprise → `company`
+   - job title / position / poste / fonction → `job_title`
+   - siret → `siret`
+   - vat / tva → `tva_number`
+   - iban → `iban`
+
+   If a `custom_fields[key]` matches the normalized field name, use that.
+
+3. If a profile value is found and non-empty, return it immediately as `{ suggestion, source: "profile" }` — skip the AI call.
+4. Otherwise, enrich the LLM prompt with the available profile snapshot so even fallback suggestions stay coherent, and return `{ suggestion, source: "ai" }`.
+
+## Out of scope
+No changes to `analyze-document` / `fill-document` (those already pull from profile via the RAG/fill pipeline). No schema or frontend changes.
