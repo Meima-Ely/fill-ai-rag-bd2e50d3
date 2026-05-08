@@ -309,19 +309,34 @@ export default function Rag() {
     setSearchTokens(data?.tokens ?? []);
   };
 
-  const updateProfileField = async (key: keyof ProfileRow, value: string) => {
+  const handleSaveProfile = async () => {
     if (!profile || !user) return;
-    const next = {
-      ...profile,
-      [key]: value,
-      field_updated_at: { ...profile.field_updated_at, [key as string]: new Date().toISOString() },
-    };
+    setSaving(true);
+    const standardKeys: (keyof ProfileRow)[] = [
+      "first_name", "last_name", "email", "phone",
+      "address", "city", "postal_code", "country",
+      "company", "job_title", "siret", "tva_number", "iban",
+    ];
+    const now = new Date().toISOString();
+    const stamps = { ...(profile.field_updated_at ?? {}) };
+    const patch: Record<string, unknown> = { user_id: user.id };
+    for (const k of standardKeys) {
+      const newVal = (profile[k] as string | null) ?? null;
+      const oldVal = (savedProfile?.[k] as string | null) ?? null;
+      patch[k as string] = newVal;
+      if (newVal !== oldVal) stamps[k as string] = now;
+    }
+    patch.field_updated_at = stamps;
+    const { error } = await supabase.from("user_profiles").upsert(patch as never);
+    setSaving(false);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    const next = { ...profile, field_updated_at: stamps };
     setProfile(next);
-    await supabase.from("user_profiles").upsert({
-      user_id: user.id,
-      [key]: value,
-      field_updated_at: next.field_updated_at,
-    } as never);
+    setSavedProfile(next);
+    toast.success("Profile saved");
   };
 
   const addCustomField = async () => {
