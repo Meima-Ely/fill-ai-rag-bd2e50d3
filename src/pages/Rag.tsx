@@ -160,6 +160,8 @@ export default function Rag() {
 
   // Profile
   const [profile, setProfile] = useState<ProfileRow | null>(null);
+  const [savedProfile, setSavedProfile] = useState<ProfileRow | null>(null);
+  const [saving, setSaving] = useState(false);
   const [enriching, setEnriching] = useState(false);
   const [customKey, setCustomKey] = useState("");
   const [customValue, setCustomValue] = useState("");
@@ -180,17 +182,17 @@ export default function Rag() {
       .select("*")
       .eq("user_id", user.id)
       .maybeSingle();
-    if (data) {
-      setProfile(data as unknown as ProfileRow);
-    } else {
-      setProfile({
-        user_id: user.id,
-        first_name: null, last_name: null, email: user.email ?? null,
-        phone: null, address: null, city: null, postal_code: null, country: null,
-        company: null, job_title: null, siret: null, tva_number: null, iban: null,
-        custom_fields: {}, field_updated_at: {}, updated_at: new Date().toISOString(),
-      });
-    }
+    const row = data
+      ? (data as unknown as ProfileRow)
+      : {
+          user_id: user.id,
+          first_name: null, last_name: null, email: user.email ?? null,
+          phone: null, address: null, city: null, postal_code: null, country: null,
+          company: null, job_title: null, siret: null, tva_number: null, iban: null,
+          custom_fields: {}, field_updated_at: {}, updated_at: new Date().toISOString(),
+        };
+    setProfile(row);
+    setSavedProfile(row);
   }, [user]);
 
   useEffect(() => {
@@ -307,19 +309,34 @@ export default function Rag() {
     setSearchTokens(data?.tokens ?? []);
   };
 
-  const updateProfileField = async (key: keyof ProfileRow, value: string) => {
+  const handleSaveProfile = async () => {
     if (!profile || !user) return;
-    const next = {
-      ...profile,
-      [key]: value,
-      field_updated_at: { ...profile.field_updated_at, [key as string]: new Date().toISOString() },
-    };
+    setSaving(true);
+    const standardKeys: (keyof ProfileRow)[] = [
+      "first_name", "last_name", "email", "phone",
+      "address", "city", "postal_code", "country",
+      "company", "job_title", "siret", "tva_number", "iban",
+    ];
+    const now = new Date().toISOString();
+    const stamps = { ...(profile.field_updated_at ?? {}) };
+    const patch: Record<string, unknown> = { user_id: user.id };
+    for (const k of standardKeys) {
+      const newVal = (profile[k] as string | null) ?? null;
+      const oldVal = (savedProfile?.[k] as string | null) ?? null;
+      patch[k as string] = newVal;
+      if (newVal !== oldVal) stamps[k as string] = now;
+    }
+    patch.field_updated_at = stamps;
+    const { error } = await supabase.from("user_profiles").upsert(patch as never);
+    setSaving(false);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    const next = { ...profile, field_updated_at: stamps };
     setProfile(next);
-    await supabase.from("user_profiles").upsert({
-      user_id: user.id,
-      [key]: value,
-      field_updated_at: next.field_updated_at,
-    } as never);
+    setSavedProfile(next);
+    toast.success("Profile saved");
   };
 
   const addCustomField = async () => {
@@ -526,7 +543,6 @@ export default function Rag() {
                         <Input
                           value={(profile?.[f.key] as string) ?? ""}
                           onChange={(e) => setProfile((p) => p ? { ...p, [f.key]: e.target.value } : p)}
-                          onBlur={(e) => updateProfileField(f.key, e.target.value)}
                         />
                         {stamp && (
                           <p className="text-[10px] text-muted-foreground">
@@ -572,6 +588,13 @@ export default function Rag() {
                   </Button>
                 </div>
               </div>
+            </div>
+
+            <div className="flex justify-end border-t border-border/60 pt-4">
+              <Button onClick={handleSaveProfile} disabled={saving || !profile}>
+                {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                Save profile
+              </Button>
             </div>
           </CardContent>
         </Card>
