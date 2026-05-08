@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useDropzone } from "react-dropzone";
 import { formatDistanceToNow } from "date-fns";
+import { fr } from "date-fns/locale";
 import {
   Plus, Search, Sparkles, Upload as UploadIcon, FileText,
   CheckCircle2, AlertCircle, Loader2, Trash2, X,
@@ -66,50 +67,50 @@ const PROFILE_GROUPS: {
   fields: { key: keyof ProfileRow; label: string }[];
 }[] = [
   {
-    label: "Personal",
+    label: "Personnel",
     category: "identity",
     fields: [
-      { key: "first_name", label: "First name" },
-      { key: "last_name", label: "Last name" },
-      { key: "email", label: "Email" },
-      { key: "phone", label: "Phone" },
+      { key: "first_name", label: "Prénom" },
+      { key: "last_name", label: "Nom" },
+      { key: "email", label: "E-mail" },
+      { key: "phone", label: "Téléphone" },
     ],
   },
   {
-    label: "Address",
+    label: "Adresse",
     category: "address",
     fields: [
-      { key: "address", label: "Address" },
-      { key: "city", label: "City" },
-      { key: "postal_code", label: "Postal code" },
-      { key: "country", label: "Country" },
+      { key: "address", label: "Adresse" },
+      { key: "city", label: "Ville" },
+      { key: "postal_code", label: "Code postal" },
+      { key: "country", label: "Pays" },
     ],
   },
   {
-    label: "Professional",
+    label: "Professionnel",
     category: "professional",
     fields: [
-      { key: "company", label: "Company" },
-      { key: "job_title", label: "Job title" },
+      { key: "company", label: "Société" },
+      { key: "job_title", label: "Poste" },
     ],
   },
   {
-    label: "Financial / Legal",
+    label: "Financier / Légal",
     category: "financial",
     fields: [
       { key: "siret", label: "SIRET" },
-      { key: "tva_number", label: "VAT number" },
+      { key: "tva_number", label: "Numéro de TVA" },
       { key: "iban", label: "IBAN" },
     ],
   },
 ];
 
 const COVERAGE_CATEGORIES = [
-  { key: "identity", label: "Identity", fields: ["first_name", "last_name", "email", "phone"] },
-  { key: "address", label: "Address", fields: ["address", "city", "postal_code", "country"] },
-  { key: "professional", label: "Professional", fields: ["company", "job_title"] },
-  { key: "financial", label: "Financial", fields: ["iban"] },
-  { key: "legal", label: "Legal", fields: ["siret", "tva_number"] },
+  { key: "identity", label: "Identité", fields: ["first_name", "last_name", "email", "phone"] },
+  { key: "address", label: "Adresse", fields: ["address", "city", "postal_code", "country"] },
+  { key: "professional", label: "Professionnel", fields: ["company", "job_title"] },
+  { key: "financial", label: "Financier", fields: ["iban"] },
+  { key: "legal", label: "Légal", fields: ["siret", "tva_number"] },
 ];
 
 const ACCEPTED = {
@@ -218,7 +219,7 @@ export default function Rag() {
     const f = files[0];
     if (!f) return;
     if (f.size > 20 * 1024 * 1024) {
-      toast.error("File too large (max 20MB)");
+      toast.error("Fichier trop volumineux (20 Mo max)");
       return;
     }
     setFile(f);
@@ -271,15 +272,15 @@ export default function Rag() {
       supabase.functions.invoke("index-rag", { body: { source_id: src.id } })
         .then(({ error }) => {
           if (error) {
-            toast.error(`Indexing failed: ${error.message}`);
+            toast.error(`Échec de l'indexation : ${error.message}`);
           } else {
-            toast.success("Source indexed");
+            toast.success("Source indexée");
           }
           loadSources();
         });
 
       setUploadPct(100);
-      toast.success("Source uploaded — indexing started");
+      toast.success("Source téléversée — indexation lancée");
       setAddOpen(false);
       resetAddForm();
       loadSources();
@@ -293,7 +294,7 @@ export default function Rag() {
   const handleDelete = async (id: string) => {
     const { error } = await supabase.from("rag_sources").delete().eq("id", id);
     if (error) return toast.error(error.message);
-    toast.success("Source removed");
+    toast.success("Source supprimée");
     loadSources();
   };
 
@@ -336,7 +337,7 @@ export default function Rag() {
     const next = { ...profile, field_updated_at: stamps };
     setProfile(next);
     setSavedProfile(next);
-    toast.success("Profile saved");
+    toast.success("Profil enregistré");
   };
 
   const addCustomField = async () => {
@@ -369,7 +370,7 @@ export default function Rag() {
     if (error) return toast.error(error.message);
     const detected = data?.detected ?? {};
     const keys = Object.keys(detected).filter((k) => detected[k]);
-    if (!keys.length) return toast.info("No new fields detected");
+    if (!keys.length) return toast.info("Aucun nouveau champ détecté");
     if (!user || !profile) return;
     const stamps = { ...profile.field_updated_at };
     const patch: Record<string, unknown> = { user_id: user.id };
@@ -379,7 +380,7 @@ export default function Rag() {
     }
     patch.field_updated_at = stamps;
     await supabase.from("user_profiles").upsert(patch as never);
-    toast.success(`Enriched ${keys.length} field(s)`);
+    toast.success(`${keys.length} champ(s) enrichi(s)`);
     loadProfile();
   };
 
@@ -399,12 +400,12 @@ export default function Rag() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Knowledge Base"
-        description="Sources used by FillAI to auto-fill your documents."
+        title="Base de connaissances"
+        description="Sources utilisées par FillAI pour pré-remplir tes documents."
         actions={
           <Button onClick={() => setAddOpen(true)}>
             <Plus className="mr-2 h-4 w-4" />
-            Add source
+            Ajouter une source
           </Button>
         }
       />
@@ -418,7 +419,7 @@ export default function Rag() {
           </div>
         ) : sources.length === 0 ? (
           <Card><CardContent className="p-10 text-center text-sm text-muted-foreground">
-            No sources yet. Click "Add source" to upload a document.
+            Aucune source pour le moment. Clique sur « Ajouter une source » pour téléverser un document.
           </CardContent></Card>
         ) : (
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -444,17 +445,17 @@ export default function Rag() {
                     <Badge variant="secondary" className="uppercase">{s.source_type}</Badge>
                     {s.status === "ready" && (
                       <Badge className="bg-green-500/15 text-green-500 hover:bg-green-500/20">
-                        <CheckCircle2 className="mr-1 h-3 w-3" />Ready
+                        <CheckCircle2 className="mr-1 h-3 w-3" />Prêt
                       </Badge>
                     )}
                     {s.status === "indexing" && (
                       <Badge className="bg-accent/20 text-accent-foreground">
-                        <Loader2 className="mr-1 h-3 w-3 animate-spin" />Indexing
+                        <Loader2 className="mr-1 h-3 w-3 animate-spin" />Indexation
                       </Badge>
                     )}
                     {s.status === "error" && (
                       <Badge variant="destructive">
-                        <AlertCircle className="mr-1 h-3 w-3" />Error
+                        <AlertCircle className="mr-1 h-3 w-3" />Erreur
                       </Badge>
                     )}
                     {s.tags.map((t) => (
@@ -462,8 +463,8 @@ export default function Rag() {
                     ))}
                   </div>
                   <div className="flex items-center justify-between text-xs text-muted-foreground">
-                    <span>{s.chunks_count} chunks</span>
-                    <span>{formatDistanceToNow(new Date(s.updated_at), { addSuffix: true })}</span>
+                    <span>{s.chunks_count} segments</span>
+                    <span>{formatDistanceToNow(new Date(s.updated_at), { addSuffix: true, locale: fr })}</span>
                   </div>
                 </CardContent>
               </Card>
@@ -474,7 +475,7 @@ export default function Rag() {
 
       {/* Section 2 — Search */}
       <section className="space-y-3">
-        <h2 className="text-lg font-semibold">Search test</h2>
+        <h2 className="text-lg font-semibold">Test de recherche</h2>
         <Card>
           <CardContent className="space-y-4 pt-6">
             <div className="flex gap-2">
@@ -482,20 +483,20 @@ export default function Rag() {
                 <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
                   className="pl-9"
-                  placeholder="Search across your knowledge base…"
+                  placeholder="Recherche dans ta base de connaissances…"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && handleSearch()}
                 />
               </div>
               <Button onClick={handleSearch} disabled={searching || !query.trim()}>
-                {searching ? <Loader2 className="h-4 w-4 animate-spin" /> : "Search"}
+                {searching ? <Loader2 className="h-4 w-4 animate-spin" /> : "Rechercher"}
               </Button>
             </div>
 
             {results.length === 0 && !searching && (
               <p className="text-sm text-muted-foreground">
-                Run a query to see top matching chunks.
+                Lance une requête pour voir les meilleurs extraits.
               </p>
             )}
 
@@ -522,10 +523,10 @@ export default function Rag() {
       {/* Section 3 — Profile */}
       <section className="space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold">User profile</h2>
+          <h2 className="text-lg font-semibold">Profil utilisateur</h2>
           <Button variant="outline" onClick={handleEnrich} disabled={enriching}>
             {enriching ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />}
-            Auto-detect from documents
+            Détecter depuis les documents
           </Button>
         </div>
 
@@ -546,7 +547,7 @@ export default function Rag() {
                         />
                         {stamp && (
                           <p className="text-[10px] text-muted-foreground">
-                            updated {formatDistanceToNow(new Date(stamp), { addSuffix: true })}
+                            mis à jour {formatDistanceToNow(new Date(stamp), { addSuffix: true, locale: fr })}
                           </p>
                         )}
                       </div>
@@ -557,7 +558,7 @@ export default function Rag() {
             ))}
 
             <div className="space-y-3">
-              <h3 className="text-sm font-semibold text-muted-foreground">Custom fields</h3>
+              <h3 className="text-sm font-semibold text-muted-foreground">Champs personnalisés</h3>
               <div className="space-y-2">
                 {Object.entries(profile?.custom_fields ?? {}).map(([k, v]) => (
                   <div key={k} className="flex items-center gap-2">
@@ -581,10 +582,10 @@ export default function Rag() {
                   </div>
                 ))}
                 <div className="flex items-center gap-2">
-                  <Input placeholder="Key" value={customKey} onChange={(e) => setCustomKey(e.target.value)} className="max-w-[200px]" />
-                  <Input placeholder="Value" value={customValue} onChange={(e) => setCustomValue(e.target.value)} />
+                  <Input placeholder="Clé" value={customKey} onChange={(e) => setCustomKey(e.target.value)} className="max-w-[200px]" />
+                  <Input placeholder="Valeur" value={customValue} onChange={(e) => setCustomValue(e.target.value)} />
                   <Button variant="outline" onClick={addCustomField}>
-                    <Plus className="mr-1 h-4 w-4" />Add
+                    <Plus className="mr-1 h-4 w-4" />Ajouter
                   </Button>
                 </div>
               </div>
@@ -593,7 +594,7 @@ export default function Rag() {
             <div className="flex justify-end border-t border-border/60 pt-4">
               <Button onClick={handleSaveProfile} disabled={saving || !profile}>
                 {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                Save profile
+                Enregistrer le profil
               </Button>
             </div>
           </CardContent>
@@ -602,7 +603,7 @@ export default function Rag() {
 
       {/* Section 4 — Coverage */}
       <section className="space-y-3">
-        <h2 className="text-lg font-semibold">Coverage</h2>
+        <h2 className="text-lg font-semibold">Couverture</h2>
         <div className="grid gap-3 md:grid-cols-3 lg:grid-cols-6">
           {coverage.map((c) => {
             const color = c.ratio >= 0.75 ? "text-green-500" :
@@ -628,7 +629,7 @@ export default function Rag() {
           <Card>
             <CardContent className="space-y-2 p-4">
               <div className="flex items-center justify-between">
-                <span className="text-sm font-medium">Custom</span>
+                <span className="text-sm font-medium">Personnalisé</span>
                 <span className={`text-xs font-semibold ${customCoverage > 0 ? "text-green-500" : "text-muted-foreground"}`}>
                   {customCoverage}
                 </span>
@@ -646,7 +647,7 @@ export default function Rag() {
       <Dialog open={addOpen} onOpenChange={(o) => { setAddOpen(o); if (!o) resetAddForm(); }}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Add knowledge source</DialogTitle>
+            <DialogTitle>Ajouter une source de connaissances</DialogTitle>
           </DialogHeader>
           <div className="space-y-4">
             <div
@@ -664,20 +665,20 @@ export default function Rag() {
                 </div>
               ) : (
                 <>
-                  <p className="text-sm font-medium">Drop a file or click to browse</p>
-                  <p className="text-xs text-muted-foreground">PDF, Word, Excel, TXT, JSON, CSV — max 20MB</p>
+                  <p className="text-sm font-medium">Dépose un fichier ou clique pour parcourir</p>
+                  <p className="text-xs text-muted-foreground">PDF, Word, Excel, TXT, JSON, CSV — 20 Mo max</p>
                 </>
               )}
             </div>
 
             <div className="space-y-2">
-              <Label>Source name</Label>
+              <Label>Nom de la source</Label>
               <Input value={sourceName} onChange={(e) => setSourceName(e.target.value)} />
             </div>
             <div className="space-y-2">
-              <Label>Tags (comma-separated)</Label>
+              <Label>Tags (séparés par des virgules)</Label>
               <Input
-                placeholder="invoices, contracts, 2025"
+                placeholder="factures, contrats, 2025"
                 value={tagsInput}
                 onChange={(e) => setTagsInput(e.target.value)}
               />
@@ -685,15 +686,15 @@ export default function Rag() {
             {uploading && (
               <div className="space-y-1">
                 <Progress value={uploadPct} />
-                <p className="text-xs text-muted-foreground">Uploading…</p>
+                <p className="text-xs text-muted-foreground">Téléversement…</p>
               </div>
             )}
           </div>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setAddOpen(false)}>Cancel</Button>
+            <Button variant="ghost" onClick={() => setAddOpen(false)}>Annuler</Button>
             <Button onClick={handleAddSource} disabled={!file || !sourceName.trim() || uploading}>
               {uploading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-              Add source
+              Ajouter la source
             </Button>
           </DialogFooter>
         </DialogContent>
