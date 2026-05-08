@@ -93,7 +93,7 @@ export function SignaturePlacer({
           h: DEFAULT_H,
         });
       } catch (e) {
-        toast.error("Failed to load PDF");
+        toast.error("Échec du chargement du PDF");
         console.error(e);
       } finally {
         if (!cancelled) setLoading(false);
@@ -197,11 +197,11 @@ export function SignaturePlacer({
       const { data: signed } = await supabase.storage
         .from("documents")
         .createSignedUrl(path, 3600);
-      if (!signed?.signedUrl) throw new Error("Could not create signed URL");
+      if (!signed?.signedUrl) throw new Error("Impossible de créer l'URL signée");
       onConfirmed(signed.signedUrl, path);
-      toast.success("Signature integrated");
+      toast.success("Signature intégrée");
     } catch (e: any) {
-      toast.error(e.message ?? "Failed to embed signature");
+      toast.error(e.message ?? "Échec de l'intégration de la signature");
     } finally {
       setSaving(false);
     }
@@ -258,13 +258,13 @@ export function SignaturePlacer({
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-muted-foreground">
-          Drag to reposition · use the handles to resize
-          {rect && ` · ${Math.round(rect.w)}×${Math.round(rect.h)}px`}
+          Glisse pour repositionner · utilise les poignées pour redimensionner
+          {rect && ` · ${Math.round(rect.w)}×${Math.round(rect.h)} px`}
         </p>
         <div className="flex gap-2">
           {onCancel && (
             <Button variant="ghost" size="sm" onClick={onCancel} disabled={saving}>
-              <X className="mr-1 h-4 w-4" /> Cancel
+              <X className="mr-1 h-4 w-4" /> Annuler
             </Button>
           )}
           {onReposition && (

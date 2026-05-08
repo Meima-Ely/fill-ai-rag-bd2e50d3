@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { formatDistanceToNow } from "date-fns";
+import { fr } from "date-fns/locale";
 import { Loader2, Mail, Send, Plus, Download, Clock, CheckCircle2, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -53,7 +54,7 @@ export function SignatureRequests({ documentId }: SignatureRequestsProps) {
   useEffect(() => { load(); }, [documentId]);
 
   const submit = async () => {
-    if (!name.trim() || !email.trim()) return toast.error("Name and email required");
+    if (!name.trim() || !email.trim()) return toast.error("Nom et e-mail requis");
     setSending(true);
     try {
       const { error } = await supabase.functions.invoke("create-signature-request", {
@@ -66,7 +67,7 @@ export function SignatureRequests({ documentId }: SignatureRequestsProps) {
         },
       });
       if (error) throw error;
-      toast.success("Invitation sent");
+      toast.success("Invitation envoyée");
       setName(""); setEmail(""); setMessage("");
       setOpen(false);
       load();
@@ -84,7 +85,7 @@ export function SignatureRequests({ documentId }: SignatureRequestsProps) {
         body: { request_id: id, app_url: window.location.origin },
       });
       if (error) throw error;
-      toast.success("Reminder sent");
+      toast.success("Rappel envoyé");
       load();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : String(e));
@@ -96,21 +97,23 @@ export function SignatureRequests({ documentId }: SignatureRequestsProps) {
   const statusBadge = (status: string) => {
     if (status === "signed")
       return <Badge className="bg-green-500/15 text-green-600 hover:bg-green-500/15">
-        <CheckCircle2 className="mr-1 h-3 w-3" />Signed
+        <CheckCircle2 className="mr-1 h-3 w-3" />Signé
       </Badge>;
-    if (status === "expired" || status === "declined")
-      return <Badge variant="destructive"><AlertCircle className="mr-1 h-3 w-3" />{status}</Badge>;
+    if (status === "expired")
+      return <Badge variant="destructive"><AlertCircle className="mr-1 h-3 w-3" />Expiré</Badge>;
+    if (status === "declined")
+      return <Badge variant="destructive"><AlertCircle className="mr-1 h-3 w-3" />Refusé</Badge>;
     if (status === "viewed")
-      return <Badge variant="secondary">Viewed</Badge>;
-    return <Badge variant="outline"><Clock className="mr-1 h-3 w-3" />Pending</Badge>;
+      return <Badge variant="secondary">Consulté</Badge>;
+    return <Badge variant="outline"><Clock className="mr-1 h-3 w-3" />En attente</Badge>;
   };
 
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
-        <h3 className="text-sm font-semibold">Signers</h3>
+        <h3 className="text-sm font-semibold">Signataires</h3>
         <Button size="sm" onClick={() => setOpen(true)}>
-          <Plus className="mr-1 h-4 w-4" />Request signature
+          <Plus className="mr-1 h-4 w-4" />Demander une signature
         </Button>
       </div>
 
@@ -118,16 +121,16 @@ export function SignatureRequests({ documentId }: SignatureRequestsProps) {
         <div className="flex justify-center py-6"><Loader2 className="h-5 w-5 animate-spin" /></div>
       ) : rows.length === 0 ? (
         <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
-          No signature requests yet.
+          Aucune demande de signature pour le moment.
         </p>
       ) : (
         <div className="rounded-lg border">
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Signer</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Signed at</TableHead>
+                <TableHead>Signataire</TableHead>
+                <TableHead>Statut</TableHead>
+                <TableHead>Signé le</TableHead>
                 <TableHead>IP</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>
@@ -141,7 +144,7 @@ export function SignatureRequests({ documentId }: SignatureRequestsProps) {
                   </TableCell>
                   <TableCell>{statusBadge(r.status)}</TableCell>
                   <TableCell className="text-xs text-muted-foreground">
-                    {r.signed_at ? formatDistanceToNow(new Date(r.signed_at), { addSuffix: true }) : "—"}
+                    {r.signed_at ? formatDistanceToNow(new Date(r.signed_at), { addSuffix: true, locale: fr }) : "—"}
                   </TableCell>
                   <TableCell className="font-mono text-xs">{r.ip_address ?? "—"}</TableCell>
                   <TableCell className="text-right">
@@ -152,7 +155,7 @@ export function SignatureRequests({ documentId }: SignatureRequestsProps) {
                       >
                         {resendingId === r.id
                           ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                          : <><Send className="mr-1 h-3.5 w-3.5" />Resend</>
+                          : <><Send className="mr-1 h-3.5 w-3.5" />Relancer</>
                         }
                       </Button>
                     )}
@@ -167,31 +170,31 @@ export function SignatureRequests({ documentId }: SignatureRequestsProps) {
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Request signature</DialogTitle>
+            <DialogTitle>Demander une signature</DialogTitle>
           </DialogHeader>
           <div className="space-y-3">
             <div className="space-y-1">
-              <Label>Signer name</Label>
+              <Label>Nom du signataire</Label>
               <Input value={name} onChange={(e) => setName(e.target.value)} />
             </div>
             <div className="space-y-1">
-              <Label>Signer email</Label>
+              <Label>E-mail du signataire</Label>
               <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
             </div>
             <div className="space-y-1">
-              <Label>Message (optional)</Label>
+              <Label>Message (optionnel)</Label>
               <Textarea
                 rows={3} value={message}
                 onChange={(e) => setMessage(e.target.value)}
-                placeholder="A short note for the signer…"
+                placeholder="Un petit mot pour le signataire…"
               />
             </div>
           </div>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
+            <Button variant="ghost" onClick={() => setOpen(false)}>Annuler</Button>
             <Button onClick={submit} disabled={sending}>
               {sending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Mail className="mr-2 h-4 w-4" />}
-              Send invitation
+              Envoyer l'invitation
             </Button>
           </DialogFooter>
         </DialogContent>
