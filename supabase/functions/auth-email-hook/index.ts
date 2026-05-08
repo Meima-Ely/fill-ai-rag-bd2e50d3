@@ -276,9 +276,9 @@ async function handleWebhook(req: Request): Promise<Response> {
       template_name: emailType,
       recipient_email: payload.data.email,
       status: 'failed',
-      error_message: "Échec de la mise en file d'attente de l"e-mail',
+      error_message: "Échec de la mise en file d'attente de l'e-mail",
     })
-    return new Response(JSON.stringify({ error: "Échec de la mise en file d'attente de l"e-mail' }), {
+    return new Response(JSON.stringify({ error: "Échec de la mise en file d'attente de l'e-mail" }), {
       status: 500,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     })
