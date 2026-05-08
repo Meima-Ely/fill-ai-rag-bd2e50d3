@@ -160,6 +160,8 @@ export default function Rag() {
 
   // Profile
   const [profile, setProfile] = useState<ProfileRow | null>(null);
+  const [savedProfile, setSavedProfile] = useState<ProfileRow | null>(null);
+  const [saving, setSaving] = useState(false);
   const [enriching, setEnriching] = useState(false);
   const [customKey, setCustomKey] = useState("");
   const [customValue, setCustomValue] = useState("");
