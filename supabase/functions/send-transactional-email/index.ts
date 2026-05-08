@@ -338,10 +338,10 @@ Deno.serve(async (req) => {
       template_name: templateName,
       recipient_email: effectiveRecipient,
       status: 'failed',
-      error_message: "Échec de la mise en file d'attente de l"e-mail',
+      error_message: "Échec de la mise en file d'attente de l'e-mail",
     })
 
-    return new Response(JSON.stringify({ error: "Échec de la mise en file d'attente de l"e-mail' }), {
+    return new Response(JSON.stringify({ error: "Échec de la mise en file d'attente de l'e-mail" }), {
       status: 500,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     })
