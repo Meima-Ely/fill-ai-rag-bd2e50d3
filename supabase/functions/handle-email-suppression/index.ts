@@ -137,7 +137,7 @@ Deno.serve(async (req) => {
 
 function mapReasonToStatus(
   reason: string,
-): "bounced' | "complained' | 'suppressed' {
+): 'bounced' | 'complained' | 'suppressed' {
   switch (reason) {
     case 'bounce':
       return 'bounced'

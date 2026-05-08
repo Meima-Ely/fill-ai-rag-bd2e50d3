@@ -11,7 +11,7 @@ const DEFAULT_TRANSACTIONAL_TTL_MINUTES = 60
 // Uses EmailAPIError.status when available (email-js >=0.x with structured errors),
 // falls back to parsing the error message for older versions.
 function isRateLimited(error: unknown): boolean {
-  if (error && typeof error === "object' && "status' in error) {
+  if (error && typeof error === 'object' && 'status' in error) {
     return (error as { status: number }).status === 429
   }
   return error instanceof Error && error.message.includes('429')
@@ -20,7 +20,7 @@ function isRateLimited(error: unknown): boolean {
 // Check if an error is a forbidden (403) response. Retrying won't help.
 // Move straight to DLQ.
 function isForbidden(error: unknown): boolean {
-  if (error && typeof error === "object' && "status' in error) {
+  if (error && typeof error === 'object' && 'status' in error) {
     return (error as { status: number }).status === 403
   }
   return error instanceof Error && error.message.includes('403')
@@ -28,7 +28,7 @@ function isForbidden(error: unknown): boolean {
 
 // Extract Retry-After seconds from a structured EmailAPIError, or default to 60s.
 function getRetryAfterSeconds(error: unknown): number {
-  if (error && typeof error === "object' && "retryAfterSeconds' in error) {
+  if (error && typeof error === 'object' && 'retryAfterSeconds' in error) {
     return (error as { retryAfterSeconds: number | null }).retryAfterSeconds ?? 60
   }
   return 60
@@ -136,7 +136,7 @@ Deno.serve(async (req) => {
   let totalProcessed = 0
 
   // 2. Process auth_emails first (priority), then transactional_emails
-  for (const queue of ["auth_emails', "transactional_emails']) {
+  for (const queue of ['auth_emails', 'transactional_emails']) {
     const { data: messages, error: readError } = await supabase.rpc('read_email_batch', {
       queue_name: queue,
       batch_size: batchSize,
@@ -170,7 +170,7 @@ Deno.serve(async (req) => {
         .from('email_send_log')
         .select('message_id')
         .in('message_id', messageIds)
-        .eq("status', "failed')
+        .eq('status', 'failed')
 
       if (failedRowsError) {
         console.error('Failed to load failed-attempt counters', {
@@ -228,7 +228,7 @@ Deno.serve(async (req) => {
           .from('email_send_log')
           .select('id')
           .eq('message_id', payload.message_id)
-          .eq("status', "sent')
+          .eq('status', 'sent')
           .maybeSingle()
 
         if (alreadySent) {
