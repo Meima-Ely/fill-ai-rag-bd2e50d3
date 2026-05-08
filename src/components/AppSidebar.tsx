@@ -30,18 +30,18 @@ import {
 } from "@/components/ui/sidebar";
 
 const mainItems = [
-  { title: "Dashboard", url: "/dashboard", icon: LayoutDashboard },
-  { title: "Create", url: "/create", icon: Wand2 },
-  { title: "Upload & Fill", url: "/upload", icon: FileUp },
+  { title: "Tableau de bord", url: "/dashboard", icon: LayoutDashboard },
+  { title: "Créer", url: "/create", icon: Wand2 },
+  { title: "Téléverser & Remplir", url: "/upload", icon: FileUp },
   { title: "Documents", url: "/documents", icon: FileText },
-  { title: "Knowledge Base", url: "/rag", icon: Database },
+  { title: "Base de connaissances", url: "/rag", icon: Database },
 ];
 
 const settingsItems = [
-  { title: "Workspace", url: "/workspace", icon: Building2 },
-  { title: "Brand", url: "/brand", icon: Palette },
-  { title: "Team", url: "/team", icon: Users },
-  { title: "Connectors", url: "/settings/connectors", icon: Plug },
+  { title: "Espace de travail", url: "/workspace", icon: Building2 },
+  { title: "Marque", url: "/brand", icon: Palette },
+  { title: "Équipe", url: "/team", icon: Users },
+  { title: "Connecteurs", url: "/settings/connectors", icon: Plug },
 ];
 
 export function AppSidebar() {
@@ -80,7 +80,7 @@ export function AppSidebar() {
 
       <SidebarContent>
         <SidebarGroup>
-          <SidebarGroupLabel>Main</SidebarGroupLabel>
+          <SidebarGroupLabel>Principal</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
               {mainItems.map((item) => (
@@ -98,17 +98,17 @@ export function AppSidebar() {
         </SidebarGroup>
 
         <SidebarGroup>
-          <SidebarGroupLabel>Settings</SidebarGroupLabel>
+          <SidebarGroupLabel>Paramètres</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
               <SidebarMenuItem>
                 <SidebarMenuButton
                   isActive={settingsExpanded}
-                  tooltip="Settings"
+                  tooltip="Paramètres"
                   className={linkCls(settingsExpanded)}
                 >
                   <Settings className="h-4 w-4" />
-                  {!collapsed && <span>Settings</span>}
+                  {!collapsed && <span>Paramètres</span>}
                 </SidebarMenuButton>
                 {!collapsed && (
                   <SidebarMenuSub>
