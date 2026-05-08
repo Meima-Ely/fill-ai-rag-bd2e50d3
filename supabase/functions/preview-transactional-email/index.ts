@@ -3,8 +3,8 @@ import { renderAsync } from 'npm:@react-email/components@0.0.22'
 import { TEMPLATES } from '../_shared/transactional-email-templates/registry.ts'
 
 const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, content-type',
+  "Access-Control-Allow-Origin': "*',
+  "Access-Control-Allow-Headers': "authorization, content-type',
 }
 
 // Renders all registered templates with their previewData.
@@ -42,7 +42,7 @@ Deno.serve(async (req) => {
     displayName: string
     subject: string
     html: string
-    status: 'ready' | 'preview_data_required' | 'render_failed'
+    status: 'ready' | "preview_data_required' | "render_failed'
     errorMessage?: string
   }> = []
 

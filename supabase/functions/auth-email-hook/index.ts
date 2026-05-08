@@ -11,7 +11,7 @@ import { EmailChangeEmail } from '../_shared/email-templates/email-change.tsx'
 import { ReauthenticationEmail } from '../_shared/email-templates/reauthentication.tsx'
 
 const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
+  "Access-Control-Allow-Origin': "*',
   'Access-Control-Allow-Headers':
     'authorization, x-client-info, apikey, content-type, x-lovable-signature, x-lovable-timestamp, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version',
 }
@@ -83,8 +83,8 @@ const SAMPLE_DATA: Record<string, object> = {
 // Preview endpoint handler - returns rendered HTML without sending email
 async function handlePreview(req: Request): Promise<Response> {
   const previewCorsHeaders = {
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Headers': 'authorization, content-type',
+    "Access-Control-Allow-Origin': "*',
+    "Access-Control-Allow-Headers': "authorization, content-type',
   }
 
   if (req.method === 'OPTIONS') {
@@ -276,9 +276,9 @@ async function handleWebhook(req: Request): Promise<Response> {
       template_name: emailType,
       recipient_email: payload.data.email,
       status: 'failed',
-      error_message: 'Échec de la mise en file d'attente de l'e-mail',
+      error_message: "Échec de la mise en file d'attente de l"e-mail',
     })
-    return new Response(JSON.stringify({ error: 'Échec de la mise en file d'attente de l'e-mail' }), {
+    return new Response(JSON.stringify({ error: "Échec de la mise en file d'attente de l"e-mail' }), {
       status: 500,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     })

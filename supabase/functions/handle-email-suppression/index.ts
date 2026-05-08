@@ -5,7 +5,7 @@ import { WebhookError, verifyWebhookRequest } from 'npm:@lovable.dev/webhooks-js
 // a bounce, complaint, or unsubscribe.
 interface SuppressionPayload {
   email: string
-  reason: 'bounce' | 'complaint' | 'unsubscribe'
+  reason: 'bounce' | "complaint' | "unsubscribe'
   message_id?: string
   metadata?: Record<string, unknown>
   is_retry: boolean
@@ -99,7 +99,7 @@ Deno.serve(async (req) => {
       error: suppressError,
       email_redacted: normalizedEmail[0] + '***@' + normalizedEmail.split('@')[1],
     })
-    return jsonResponse({ error: 'Échec de l'enregistrement de la suppression' }, 500)
+    return jsonResponse({ error: "Échec de l'enregistrement de la suppression" }, 500)
   }
 
   // 2. Append a new log entry for the suppression event (never update existing rows)
@@ -137,7 +137,7 @@ Deno.serve(async (req) => {
 
 function mapReasonToStatus(
   reason: string,
-): 'bounced' | 'complained' | 'suppressed' {
+): "bounced' | "complained' | 'suppressed' {
   switch (reason) {
     case 'bounce':
       return 'bounced'

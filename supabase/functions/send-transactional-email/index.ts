@@ -16,7 +16,7 @@ const SENDER_DOMAIN = "notify.startupforge.fr"
 const FROM_DOMAIN = "notify.startupforge.fr"
 
 const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
+  "Access-Control-Allow-Origin': "*',
   'Access-Control-Allow-Headers':
     'authorization, x-client-info, apikey, content-type',
 }
@@ -189,7 +189,7 @@ Deno.serve(async (req) => {
       error_message: 'Failed to look up unsubscribe token',
     })
     return new Response(
-      JSON.stringify({ error: 'Échec de la préparation de l'e-mail' }),
+      JSON.stringify({ error: "Échec de la préparation de l'e-mail" }),
       {
         status: 500,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -222,7 +222,7 @@ Deno.serve(async (req) => {
         error_message: 'Failed to create unsubscribe token',
       })
       return new Response(
-        JSON.stringify({ error: 'Échec de la préparation de l'e-mail' }),
+        JSON.stringify({ error: "Échec de la préparation de l'e-mail" }),
         {
           status: 500,
           headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -251,7 +251,7 @@ Deno.serve(async (req) => {
         error_message: 'Failed to confirm unsubscribe token storage',
       })
       return new Response(
-        JSON.stringify({ error: 'Échec de la préparation de l'e-mail' }),
+        JSON.stringify({ error: "Échec de la préparation de l'e-mail" }),
         {
           status: 500,
           headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -338,10 +338,10 @@ Deno.serve(async (req) => {
       template_name: templateName,
       recipient_email: effectiveRecipient,
       status: 'failed',
-      error_message: 'Échec de la mise en file d'attente de l'e-mail',
+      error_message: "Échec de la mise en file d'attente de l"e-mail',
     })
 
-    return new Response(JSON.stringify({ error: 'Échec de la mise en file d'attente de l'e-mail' }), {
+    return new Response(JSON.stringify({ error: "Échec de la mise en file d'attente de l"e-mail' }), {
       status: 500,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     })
