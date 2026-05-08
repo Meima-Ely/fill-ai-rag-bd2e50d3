@@ -77,14 +77,14 @@ export function EmailComposer({
       setBodyText(data.body_text || "");
       setStep("edit");
     } catch (e: any) {
-      toast.error(e.message || "Generation failed");
+      toast.error(e.message || "Échec de la génération");
     } finally {
       setLoading(false);
     }
   }
 
   async function send(provider: "resend" | "gmail") {
-    if (!to.trim()) { toast.error("Add a recipient"); return; }
+    if (!to.trim()) { toast.error("Ajoute un destinataire"); return; }
     setSending(true);
     try {
       const html = renderBrandedEmailHtml(bodyInner, brand as BrandConfig);
@@ -102,10 +102,10 @@ export function EmailComposer({
       });
       if (error) throw error;
       if ((data as any)?.error) throw new Error(JSON.stringify((data as any).error));
-      toast.success(`Email sent via ${provider}`);
+      toast.success(`E-mail envoyé via ${provider}`);
       onOpenChange(false);
     } catch (e: any) {
-      toast.error(e.message || "Send failed");
+      toast.error(e.message || "Échec de l'envoi");
     } finally {
       setSending(false);
     }
@@ -113,7 +113,7 @@ export function EmailComposer({
 
   function applyFormat(cmd: "bold" | "italic" | "createLink") {
     if (cmd === "createLink") {
-      const url = prompt("Enter URL");
+      const url = prompt("Saisis l'URL");
       if (!url) return;
       document.execCommand(cmd, false, url);
     } else {
@@ -123,27 +123,27 @@ export function EmailComposer({
     if (el) setBodyInner(el.innerHTML);
   }
 
-  const previewHtml = renderBrandedEmailHtml(bodyInner || "<p>(empty)</p>", brand as BrandConfig);
+  const previewHtml = renderBrandedEmailHtml(bodyInner || "<p>(vide)</p>", brand as BrandConfig);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2"><Mail className="h-5 w-5" />Compose email</DialogTitle>
+          <DialogTitle className="flex items-center gap-2"><Mail className="h-5 w-5" />Composer un e-mail</DialogTitle>
         </DialogHeader>
 
         {step === "generate" && (
           <div className="space-y-4 py-2">
             <p className="text-sm text-muted-foreground">
-              AI will draft a subject and body using your document context and brand.
+              L'IA va rédiger un objet et un corps d'e-mail à partir du contexte du document et de ta marque.
             </p>
             <div className="space-y-2">
-              <Label>Recipient name (optional)</Label>
+              <Label>Nom du destinataire (optionnel)</Label>
               <Input value={recipientName} onChange={(e) => setRecipientName(e.target.value)} placeholder="Jane Doe" />
             </div>
             <Button onClick={generate} disabled={loading} className="w-full">
               {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />}
-              Generate with AI
+              Générer avec l'IA
             </Button>
           </div>
         )}
@@ -151,17 +151,17 @@ export function EmailComposer({
         {step !== "generate" && (
           <Tabs value={step} onValueChange={(v) => setStep(v as any)}>
             <TabsList className="grid w-full grid-cols-2">
-              <TabsTrigger value="edit">Preview & edit</TabsTrigger>
-              <TabsTrigger value="send">Send</TabsTrigger>
+              <TabsTrigger value="edit">Aperçu et édition</TabsTrigger>
+              <TabsTrigger value="send">Envoyer</TabsTrigger>
             </TabsList>
 
             <TabsContent value="edit" className="space-y-3 pt-3">
               <div className="space-y-2">
-                <Label>Subject</Label>
+                <Label>Objet</Label>
                 <Input value={subject} onChange={(e) => setSubject(e.target.value)} />
               </div>
               <div className="space-y-2">
-                <Label>Body</Label>
+                <Label>Corps</Label>
                 <div className="flex items-center gap-1 border-b pb-1">
                   <Button type="button" size="icon" variant="ghost" onClick={() => applyFormat("bold")}><Bold className="h-4 w-4" /></Button>
                   <Button type="button" size="icon" variant="ghost" onClick={() => applyFormat("italic")}><Italic className="h-4 w-4" /></Button>
@@ -177,7 +177,7 @@ export function EmailComposer({
                 />
               </div>
               <div>
-                <Label>Live preview</Label>
+                <Label>Aperçu en direct</Label>
                 <div className="mt-1 max-h-72 overflow-auto rounded-lg border bg-muted/30">
                   <div dangerouslySetInnerHTML={{ __html: previewHtml }} />
                 </div>
@@ -185,32 +185,32 @@ export function EmailComposer({
               <div className="flex justify-between">
                 <Button variant="outline" onClick={generate} disabled={loading}>
                   {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />}
-                  Regenerate
+                  Régénérer
                 </Button>
-                <Button onClick={() => setStep("send")}>Continue →</Button>
+                <Button onClick={() => setStep("send")}>Continuer →</Button>
               </div>
             </TabsContent>
 
             <TabsContent value="send" className="space-y-3 pt-3">
               <div className="space-y-2">
-                <Label>To (comma-separated)</Label>
+                <Label>À (séparés par des virgules)</Label>
                 <Input value={to} onChange={(e) => setTo(e.target.value)} placeholder="alice@example.com, bob@example.com" />
               </div>
               <div className="flex items-center justify-between rounded-md border p-3">
                 <div className="flex items-center gap-2 text-sm">
                   <Paperclip className="h-4 w-4" />
-                  Attach <span className="font-medium">{documentName || "document"}</span>
+                  Joindre <span className="font-medium">{documentName || "document"}</span>
                 </div>
                 <Switch checked={attachPdf} onCheckedChange={setAttachPdf} />
               </div>
               <div className="grid grid-cols-2 gap-2 pt-2">
                 <Button onClick={() => send("gmail")} disabled={sending} variant="outline">
                   {sending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
-                  Send via Gmail
+                  Envoyer via Gmail
                 </Button>
                 <Button onClick={() => send("resend")} disabled={sending}>
                   {sending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
-                  Send via Resend
+                  Envoyer via Resend
                 </Button>
               </div>
             </TabsContent>
@@ -218,7 +218,7 @@ export function EmailComposer({
         )}
 
         <DialogFooter>
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>Close</Button>
+          <Button variant="ghost" onClick={() => onOpenChange(false)}>Fermer</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
