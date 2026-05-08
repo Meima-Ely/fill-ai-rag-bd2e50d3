@@ -589,6 +589,13 @@ export default function Rag() {
                 </div>
               </div>
             </div>
+
+            <div className="flex justify-end border-t border-border/60 pt-4">
+              <Button onClick={handleSaveProfile} disabled={saving || !profile}>
+                {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                Save profile
+              </Button>
+            </div>
           </CardContent>
         </Card>
       </section>
