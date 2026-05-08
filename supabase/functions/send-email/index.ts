@@ -12,7 +12,7 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
   try {
     const authHeader = req.headers.get("Authorization");
-    if (!authHeader) return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401, headers: corsHeaders });
+    if (!authHeader) return new Response(JSON.stringify({ error: "Non autorisé" }), { status: 401, headers: corsHeaders });
 
     const supabase = createClient(
       Deno.env.get("SUPABASE_URL")!,
@@ -21,11 +21,11 @@ Deno.serve(async (req) => {
     );
     const token = authHeader.replace("Bearer ", "");
     const { data: claims } = await supabase.auth.getClaims(token);
-    if (!claims?.claims) return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401, headers: corsHeaders });
+    if (!claims?.claims) return new Response(JSON.stringify({ error: "Non autorisé" }), { status: 401, headers: corsHeaders });
 
     const { to, subject, html, text, provider = "resend", from_name, attachment } = await req.json();
     if (!to || !subject || !html) {
-      return new Response(JSON.stringify({ error: "Missing required fields" }), { status: 400, headers: corsHeaders });
+      return new Response(JSON.stringify({ error: "Champs obligatoires manquants" }), { status: 400, headers: corsHeaders });
     }
 
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY")!;
@@ -41,7 +41,7 @@ Deno.serve(async (req) => {
     if (provider === "gmail") {
       const GMAIL_KEY = Deno.env.get("GOOGLE_MAIL_API_KEY");
       if (!GMAIL_KEY) {
-        return new Response(JSON.stringify({ error: "Gmail not connected" }), { status: 400, headers: corsHeaders });
+        return new Response(JSON.stringify({ error: "Gmail n'est pas connecté" }), { status: 400, headers: corsHeaders });
       }
       const raw = buildMimeMessage({ to: recipients, subject, html, attachmentBytes, attachmentName });
       const r = await fetch(`${GMAIL_GATEWAY}/users/me/messages/send`, {
@@ -60,7 +60,7 @@ Deno.serve(async (req) => {
 
     // Resend
     const RESEND_KEY = Deno.env.get("RESEND_API_KEY");
-    if (!RESEND_KEY) return new Response(JSON.stringify({ error: "Resend not configured" }), { status: 400, headers: corsHeaders });
+    if (!RESEND_KEY) return new Response(JSON.stringify({ error: "Resend n'est pas configuré" }), { status: 400, headers: corsHeaders });
     const payload: any = {
       from: `${from_name || "FillAI"} <onboarding@resend.dev>`,
       to: recipients,

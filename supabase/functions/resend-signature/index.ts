@@ -13,7 +13,7 @@ Deno.serve(async (req) => {
   try {
     const authHeader = req.headers.get("Authorization");
     if (!authHeader) {
-      return new Response(JSON.stringify({ error: "Unauthorized" }), {
+      return new Response(JSON.stringify({ error: "Non autorisé" }), {
         status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
@@ -25,7 +25,7 @@ Deno.serve(async (req) => {
     const { data: udata } = await userClient.auth.getUser();
     const user = udata.user;
     if (!user) {
-      return new Response(JSON.stringify({ error: "Unauthorized" }), {
+      return new Response(JSON.stringify({ error: "Non autorisé" }), {
         status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
@@ -39,7 +39,7 @@ Deno.serve(async (req) => {
     const { data: r } = await supabase
       .from("signature_requests").select("*").eq("id", request_id).eq("owner_id", user.id).single();
     if (!r) {
-      return new Response(JSON.stringify({ error: "Not found" }), {
+      return new Response(JSON.stringify({ error: "Introuvable" }), {
         status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }

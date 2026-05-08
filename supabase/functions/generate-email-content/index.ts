@@ -11,7 +11,7 @@ Deno.serve(async (req) => {
   try {
     const authHeader = req.headers.get("Authorization");
     if (!authHeader) {
-      return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401, headers: corsHeaders });
+      return new Response(JSON.stringify({ error: "Non autorisé" }), { status: 401, headers: corsHeaders });
     }
     const supabase = createClient(
       Deno.env.get("SUPABASE_URL")!,
@@ -21,7 +21,7 @@ Deno.serve(async (req) => {
     const token = authHeader.replace("Bearer ", "");
     const { data: claims } = await supabase.auth.getClaims(token);
     if (!claims?.claims) {
-      return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401, headers: corsHeaders });
+      return new Response(JSON.stringify({ error: "Non autorisé" }), { status: 401, headers: corsHeaders });
     }
 
     const body = await req.json();
@@ -55,7 +55,7 @@ Generate a short, friendly, professional email. Return JSON only:
     });
     if (!aiRes.ok) {
       const t = await aiRes.text();
-      return new Response(JSON.stringify({ error: `AI error: ${t}` }), { status: 500, headers: corsHeaders });
+      return new Response(JSON.stringify({ error: `Erreur IA : ${t}` }), { status: 500, headers: corsHeaders });
     }
     const aiData = await aiRes.json();
     const content = aiData.choices?.[0]?.message?.content ?? "{}";

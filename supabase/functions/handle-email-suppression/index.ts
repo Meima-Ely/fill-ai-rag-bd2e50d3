@@ -5,7 +5,7 @@ import { WebhookError, verifyWebhookRequest } from 'npm:@lovable.dev/webhooks-js
 // a bounce, complaint, or unsubscribe.
 interface SuppressionPayload {
   email: string
-  reason: 'bounce' | 'complaint' | 'unsubscribe'
+  reason: 'bounce' | "complaint' | "unsubscribe'
   message_id?: string
   metadata?: Record<string, unknown>
   is_retry: boolean
@@ -33,7 +33,7 @@ function jsonResponse(data: Record<string, unknown>, status = 200): Response {
 
 Deno.serve(async (req) => {
   if (req.method !== 'POST') {
-    return jsonResponse({ error: 'Method not allowed' }, 405)
+    return jsonResponse({ error: 'Méthode non autorisée' }, 405)
   }
 
   const apiKey = Deno.env.get('LOVABLE_API_KEY')
@@ -42,7 +42,7 @@ Deno.serve(async (req) => {
 
   if (!apiKey || !supabaseUrl || !supabaseServiceKey) {
     console.error('Missing required environment variables')
-    return jsonResponse({ error: 'Server configuration error' }, 500)
+    return jsonResponse({ error: 'Erreur de configuration du serveur' }, 500)
   }
 
   // Verify HMAC signature using the Lovable API Key (same as auth-email-hook)
@@ -59,20 +59,20 @@ Deno.serve(async (req) => {
       switch (error.code) {
         case 'invalid_signature':
           console.error('Invalid webhook signature')
-          return jsonResponse({ error: 'Invalid signature' }, 401)
+          return jsonResponse({ error: 'Signature invalide' }, 401)
         case 'stale_timestamp':
           console.error('Stale webhook timestamp')
-          return jsonResponse({ error: 'Stale timestamp' }, 401)
+          return jsonResponse({ error: 'Horodatage obsolète' }, 401)
         case 'invalid_payload':
         case 'invalid_json':
           console.error('Invalid payload', { code: error.code })
-          return jsonResponse({ error: 'Invalid payload' }, 400)
+          return jsonResponse({ error: 'Charge utile invalide' }, 400)
         default:
           console.error('Webhook verification failed', {
             code: error.code,
             message: error.message,
           })
-          return jsonResponse({ error: 'Verification failed' }, 401)
+          return jsonResponse({ error: 'Échec de la vérification' }, 401)
       }
     }
     console.error('Unexpected error during verification', { error })
@@ -99,7 +99,7 @@ Deno.serve(async (req) => {
       error: suppressError,
       email_redacted: normalizedEmail[0] + '***@' + normalizedEmail.split('@')[1],
     })
-    return jsonResponse({ error: 'Failed to write suppression' }, 500)
+    return jsonResponse({ error: "Échec de l'enregistrement de la suppression" }, 500)
   }
 
   // 2. Append a new log entry for the suppression event (never update existing rows)
@@ -137,7 +137,7 @@ Deno.serve(async (req) => {
 
 function mapReasonToStatus(
   reason: string,
-): 'bounced' | 'complained' | 'suppressed' {
+): "bounced' | "complained' | 'suppressed' {
   switch (reason) {
     case 'bounce':
       return 'bounced'

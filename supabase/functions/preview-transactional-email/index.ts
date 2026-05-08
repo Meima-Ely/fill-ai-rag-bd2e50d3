@@ -3,8 +3,8 @@ import { renderAsync } from 'npm:@react-email/components@0.0.22'
 import { TEMPLATES } from '../_shared/transactional-email-templates/registry.ts'
 
 const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, content-type',
+  "Access-Control-Allow-Origin': "*',
+  "Access-Control-Allow-Headers': "authorization, content-type',
 }
 
 // Renders all registered templates with their previewData.
@@ -18,7 +18,7 @@ Deno.serve(async (req) => {
   const apiKey = Deno.env.get('LOVABLE_API_KEY')
   if (!apiKey) {
     return new Response(
-      JSON.stringify({ error: 'Server configuration error' }),
+      JSON.stringify({ error: 'Erreur de configuration du serveur' }),
       {
         status: 500,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -30,7 +30,7 @@ Deno.serve(async (req) => {
   const authHeader = req.headers.get('Authorization')
   const token = authHeader?.replace(/^Bearer\s+/i, '')
   if (token !== apiKey) {
-    return new Response(JSON.stringify({ error: 'Unauthorized' }), {
+    return new Response(JSON.stringify({ error: 'Non autorisé' }), {
       status: 401,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     })
@@ -42,7 +42,7 @@ Deno.serve(async (req) => {
     displayName: string
     subject: string
     html: string
-    status: 'ready' | 'preview_data_required' | 'render_failed'
+    status: 'ready' | "preview_data_required' | "render_failed'
     errorMessage?: string
   }> = []
 

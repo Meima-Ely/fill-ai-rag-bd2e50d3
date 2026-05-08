@@ -11,7 +11,7 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
   try {
     const authHeader = req.headers.get("Authorization");
-    if (!authHeader) return json({ error: "Unauthorized" }, 401);
+    if (!authHeader) return json({ error: "Non autorisé" }, 401);
     const supabase = createClient(
       Deno.env.get("SUPABASE_URL")!,
       Deno.env.get("SUPABASE_ANON_KEY")!,
@@ -19,17 +19,17 @@ Deno.serve(async (req) => {
     );
     const token = authHeader.replace("Bearer ", "");
     const { data: claims } = await supabase.auth.getClaims(token);
-    if (!claims?.claims) return json({ error: "Unauthorized" }, 401);
+    if (!claims?.claims) return json({ error: "Non autorisé" }, 401);
 
     const { invitation_id } = await req.json();
-    if (!invitation_id) return json({ error: "invitation_id required" }, 400);
+    if (!invitation_id) return json({ error: "invitation_id requis" }, 400);
 
     const { data: inv, error } = await supabase
       .from("invitations")
       .select("*, workspaces(name)")
       .eq("id", invitation_id)
       .maybeSingle();
-    if (error || !inv) return json({ error: "Invitation not found" }, 404);
+    if (error || !inv) return json({ error: "Invitation introuvable" }, 404);
 
     await supabase.from("invitations").update({ last_sent_at: new Date().toISOString() }).eq("id", invitation_id);
 

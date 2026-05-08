@@ -16,9 +16,9 @@ Deno.serve(async (req) => {
     if (environment !== "sandbox" && environment !== "live") throw new Error("Invalid environment");
 
     const token = req.headers.get("Authorization")?.replace("Bearer ", "");
-    if (!token) throw new Error("Unauthorized");
+    if (!token) throw new Error("Non autorisé");
     const { data: { user } } = await supabase.auth.getUser(token);
-    if (!user) throw new Error("Unauthorized");
+    if (!user) throw new Error("Non autorisé");
 
     const { data: sub } = await supabase
       .from("subscriptions")

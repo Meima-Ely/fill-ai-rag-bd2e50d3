@@ -20,7 +20,7 @@ serve(async (req) => {
 
     const authHeader = req.headers.get("Authorization");
     if (!authHeader) {
-      return new Response(JSON.stringify({ error: "Unauthorized" }), {
+      return new Response(JSON.stringify({ error: "Non autorisé" }), {
         status: 401,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -31,7 +31,7 @@ serve(async (req) => {
       authHeader.replace("Bearer ", "")
     );
     if (userErr || !userData.user) {
-      return new Response(JSON.stringify({ error: "Invalid token" }), {
+      return new Response(JSON.stringify({ error: "Jeton invalide" }), {
         status: 401,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -65,7 +65,7 @@ serve(async (req) => {
 
     const { document_id } = await req.json();
     if (!document_id || typeof document_id !== "string") {
-      return new Response(JSON.stringify({ error: "document_id required" }), {
+      return new Response(JSON.stringify({ error: "document_id requis" }), {
         status: 400,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -79,7 +79,7 @@ serve(async (req) => {
       .eq("user_id", userId)
       .single();
     if (docErr || !doc) {
-      return new Response(JSON.stringify({ error: "Document not found" }), {
+      return new Response(JSON.stringify({ error: "Document introuvable" }), {
         status: 404,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -303,18 +303,18 @@ serve(async (req) => {
         .eq("id", document_id);
 
       if (aiResp.status === 429) {
-        return new Response(JSON.stringify({ error: "Rate limited. Try again shortly." }), {
+        return new Response(JSON.stringify({ error: "Trop de requêtes. Réessaie dans un instant." }), {
           status: 429,
           headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
       if (aiResp.status === 402) {
         return new Response(
-          JSON.stringify({ error: "AI credits exhausted. Add funds in Settings." }),
+          JSON.stringify({ error: "Crédits IA épuisés. Ajoute du crédit dans les Paramètres." }),
           { status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" } }
         );
       }
-      return new Response(JSON.stringify({ error: "AI analysis failed" }), {
+      return new Response(JSON.stringify({ error: "Échec de l'analyse IA" }), {
         status: 500,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });

@@ -29,7 +29,7 @@ Deno.serve(async (req) => {
   try {
     const authHeader = req.headers.get("Authorization");
     if (!authHeader) {
-      return new Response(JSON.stringify({ error: "Unauthorized" }), {
+      return new Response(JSON.stringify({ error: "Non autorisé" }), {
         status: 401,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -43,7 +43,7 @@ Deno.serve(async (req) => {
 
     const { query, limit = 8 } = await req.json();
     if (!query || typeof query !== "string") {
-      return new Response(JSON.stringify({ error: "query required" }), {
+      return new Response(JSON.stringify({ error: "query requis" }), {
         status: 400,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });

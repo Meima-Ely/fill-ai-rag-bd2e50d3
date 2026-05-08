@@ -21,7 +21,7 @@ Deno.serve(async (req) => {
   try {
     const authHeader = req.headers.get("Authorization");
     if (!authHeader) {
-      return new Response(JSON.stringify({ error: "Unauthorized" }), {
+      return new Response(JSON.stringify({ error: "Non autorisé" }), {
         status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
@@ -37,7 +37,7 @@ Deno.serve(async (req) => {
     const { data: udata } = await userClient.auth.getUser();
     const user = udata.user;
     if (!user) {
-      return new Response(JSON.stringify({ error: "Unauthorized" }), {
+      return new Response(JSON.stringify({ error: "Non autorisé" }), {
         status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
@@ -50,7 +50,7 @@ Deno.serve(async (req) => {
     const body = await req.json();
     const { document_id, signer_name, signer_email, message } = body ?? {};
     if (!document_id || !signer_name || !signer_email) {
-      return new Response(JSON.stringify({ error: "Missing fields" }), {
+      return new Response(JSON.stringify({ error: "Champs manquants" }), {
         status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
@@ -59,7 +59,7 @@ Deno.serve(async (req) => {
       .from("documents").select("id, name, user_id")
       .eq("id", document_id).eq("user_id", user.id).single();
     if (!doc) {
-      return new Response(JSON.stringify({ error: "Document not found" }), {
+      return new Response(JSON.stringify({ error: "Document introuvable" }), {
         status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }

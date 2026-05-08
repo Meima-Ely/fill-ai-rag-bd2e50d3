@@ -1,7 +1,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 
 const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
+  "Access-Control-Allow-Origin': "*',
   'Access-Control-Allow-Headers':
     'authorization, x-client-info, apikey, content-type',
 }
@@ -20,14 +20,14 @@ Deno.serve(async (req) => {
   }
 
   if (req.method !== 'GET' && req.method !== 'POST') {
-    return jsonResponse({ error: 'Method not allowed' }, 405)
+    return jsonResponse({ error: 'Méthode non autorisée' }, 405)
   }
 
   const supabaseUrl = Deno.env.get('SUPABASE_URL')
   const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
 
   if (!supabaseUrl || !supabaseServiceKey) {
-    return jsonResponse({ error: 'Server configuration error' }, 500)
+    return jsonResponse({ error: 'Erreur de configuration du serveur' }, 500)
   }
 
   // Extract token from query params (GET) or body (POST)
@@ -64,7 +64,7 @@ Deno.serve(async (req) => {
   }
 
   if (!token) {
-    return jsonResponse({ error: 'Token is required' }, 400)
+    return jsonResponse({ error: 'Le jeton est requis' }, 400)
   }
 
   const supabase = createClient(supabaseUrl, supabaseServiceKey)
@@ -77,7 +77,7 @@ Deno.serve(async (req) => {
     .maybeSingle()
 
   if (lookupError || !tokenRecord) {
-    return jsonResponse({ error: 'Invalid or expired token' }, 404)
+    return jsonResponse({ error: 'Jeton invalide ou expiré' }, 404)
   }
 
   if (tokenRecord.used_at) {
@@ -101,7 +101,7 @@ Deno.serve(async (req) => {
 
   if (updateError) {
     console.error('Failed to mark token as used', { error: updateError, token })
-    return jsonResponse({ error: 'Failed to process unsubscribe' }, 500)
+    return jsonResponse({ error: 'Échec du traitement du désabonnement' }, 500)
   }
 
   if (!updated) {
@@ -121,7 +121,7 @@ Deno.serve(async (req) => {
       error: suppressError,
       email: tokenRecord.email,
     })
-    return jsonResponse({ error: 'Failed to process unsubscribe' }, 500)
+    return jsonResponse({ error: 'Échec du traitement du désabonnement' }, 500)
   }
 
   console.log('Email unsubscribed', { email: tokenRecord.email })
