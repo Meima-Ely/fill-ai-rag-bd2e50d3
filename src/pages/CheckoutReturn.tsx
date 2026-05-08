@@ -14,7 +14,6 @@ export default function CheckoutReturn() {
 
   useEffect(() => {
     if (!sessionId || !user) return;
-    // Poll subscription status — webhook may take a few seconds
     const interval = window.setInterval(() => refetch(), 1500);
     const stop = window.setTimeout(() => window.clearInterval(interval), 30_000);
     return () => {
@@ -35,20 +34,20 @@ export default function CheckoutReturn() {
         )}
         <h1 className="mt-4 text-2xl font-bold">
           {!sessionId
-            ? "No session found"
+            ? "Aucune session trouvée"
             : isActive
-            ? "Pro plan activated!"
-            : "Activating your subscription…"}
+            ? "Plan Pro activé !"
+            : "Activation de ton abonnement…"}
         </h1>
         <p className="mt-2 text-muted-foreground">
           {!sessionId
-            ? "Go back to the dashboard to try again."
+            ? "Retourne au tableau de bord pour réessayer."
             : isActive
-            ? "Thanks for subscribing. Your Pro features are now unlocked."
-            : "We're confirming your payment. This usually takes a few seconds."}
+            ? "Merci pour ton abonnement. Les fonctionnalités Pro sont maintenant débloquées."
+            : "Nous confirmons ton paiement. Cela ne prend généralement que quelques secondes."}
         </p>
         <Link to="/dashboard" className="block mt-6">
-          <Button className="w-full">Go to dashboard</Button>
+          <Button className="w-full">Aller au tableau de bord</Button>
         </Link>
       </Card>
     </div>

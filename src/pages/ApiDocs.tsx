@@ -25,11 +25,11 @@ const ENDPOINTS: Endpoint[] = [
     id: "analyze-document",
     method: "POST",
     path: "/analyze-document",
-    title: "Analyze document",
+    title: "Analyser un document",
     description:
-      "Detect fillable fields in a PDF or DOCX. Tries native AcroForm extraction first, then falls back to vision-based detection.",
+      "Détecte les champs remplissables d'un PDF ou DOCX. Tente d'abord l'extraction native AcroForm, puis bascule sur la détection visuelle.",
     body: [
-      { name: "document_id", type: "uuid", required: true, desc: "ID of an uploaded document owned by the caller." },
+      { name: "document_id", type: "uuid", required: true, desc: "ID d'un document téléversé appartenant à l'appelant." },
     ],
     response: `{
   "fields": [{ "name": "string", "type": "text|checkbox|date|signature", "page": 1,
@@ -64,13 +64,13 @@ print(r.json())`,
     id: "fill-document",
     method: "POST",
     path: "/fill-document",
-    title: "Fill document",
+    title: "Remplir un document",
     description:
-      "Fill a PDF using the provided field values. Uses AcroForm fields when present, otherwise overlays text at detected coordinates. Returns a signed URL valid for 1 hour.",
+      "Remplit un PDF avec les valeurs de champs fournies. Utilise les champs AcroForm s'ils existent, sinon superpose le texte aux coordonnées détectées. Renvoie une URL signée valable 1 heure.",
     body: [
-      { name: "document_id", type: "uuid", required: true, desc: "Document to fill." },
-      { name: "field_values", type: "object", required: true, desc: "Map of field name → value (string)." },
-      { name: "flatten", type: "boolean", required: false, desc: "Flatten the form after filling. Default true." },
+      { name: "document_id", type: "uuid", required: true, desc: "Document à remplir." },
+      { name: "field_values", type: "object", required: true, desc: "Map nom du champ → valeur (chaîne)." },
+      { name: "flatten", type: "boolean", required: false, desc: "Aplatir le formulaire après remplissage. Défaut : true." },
     ],
     response: `{
   "filled_url": "https://...signed.pdf",
@@ -101,12 +101,12 @@ print(r.json())`,
     id: "search-rag",
     method: "POST",
     path: "/search-rag",
-    title: "Search RAG sources",
+    title: "Rechercher dans les sources RAG",
     description:
-      "Semantic search over your indexed RAG sources (workspace + personal). Returns ranked chunks with similarity scores.",
+      "Recherche sémantique dans tes sources RAG indexées (espace + personnel). Renvoie des fragments classés par score de similarité.",
     body: [
-      { name: "query", type: "string", required: true, desc: "Natural-language query." },
-      { name: "limit", type: "number", required: false, desc: "Max results (default 5)." },
+      { name: "query", type: "string", required: true, desc: "Requête en langage naturel." },
+      { name: "limit", type: "number", required: false, desc: "Nombre max de résultats (défaut 5)." },
     ],
     response: `{
   "results": [
@@ -131,12 +131,12 @@ print(r.json())`,
     id: "create-signature-request",
     method: "POST",
     path: "/create-signature-request",
-    title: "Create signature request",
+    title: "Créer une demande de signature",
     description:
-      "Send a signature request to one or more recipients. Each signer receives a unique signing URL valid for 30 days.",
+      "Envoie une demande de signature à un ou plusieurs destinataires. Chaque signataire reçoit une URL de signature unique valable 30 jours.",
     body: [
-      { name: "document_id", type: "uuid", required: true, desc: "Document to be signed." },
-      { name: "signers", type: "array", required: true, desc: "List of { name, email, message? }." },
+      { name: "document_id", type: "uuid", required: true, desc: "Document à signer." },
+      { name: "signers", type: "array", required: true, desc: "Liste de { name, email, message? }." },
     ],
     response: `{
   "requests": [
@@ -163,21 +163,21 @@ print(r.json())`,
 ];
 
 const ERRORS: { code: number; name: string; meaning: string }[] = [
-  { code: 400, name: "Bad Request", meaning: "Missing or invalid body parameters." },
-  { code: 401, name: "Unauthorized", meaning: "Missing or invalid Bearer JWT." },
-  { code: 403, name: "Forbidden", meaning: "Authenticated but lacks permission for the resource." },
-  { code: 404, name: "Not Found", meaning: "Resource does not exist or is owned by another user." },
-  { code: 413, name: "Payload Too Large", meaning: "File or body exceeds the 20MB limit." },
-  { code: 415, name: "Unsupported Media Type", meaning: "File format not supported (e.g. DOCX in fill-document)." },
-  { code: 429, name: "Too Many Requests", meaning: "Rate limit exceeded (100 req/min, 10 fills/h)." },
-  { code: 500, name: "Server Error", meaning: "Unexpected error. Retry, then check logs." },
+  { code: 400, name: "Bad Request", meaning: "Paramètres du body manquants ou invalides." },
+  { code: 401, name: "Unauthorized", meaning: "JWT Bearer manquant ou invalide." },
+  { code: 403, name: "Forbidden", meaning: "Authentifié mais sans permission sur la ressource." },
+  { code: 404, name: "Not Found", meaning: "La ressource n'existe pas ou appartient à un autre utilisateur." },
+  { code: 413, name: "Payload Too Large", meaning: "Le fichier ou le body dépasse la limite de 20 Mo." },
+  { code: 415, name: "Unsupported Media Type", meaning: "Format de fichier non pris en charge (ex. DOCX dans fill-document)." },
+  { code: 429, name: "Too Many Requests", meaning: "Limite de débit dépassée (100 req/min, 10 fills/h)." },
+  { code: 500, name: "Server Error", meaning: "Erreur inattendue. Réessaie, puis consulte les logs." },
 ];
 
 const SECTIONS = [
-  { id: "auth", label: "Authentication" },
+  { id: "auth", label: "Authentification" },
   { id: "endpoints", label: "Endpoints", children: ENDPOINTS.map((e) => ({ id: e.id, label: e.title })) },
-  { id: "errors", label: "Errors" },
-  { id: "sdk", label: "TypeScript SDK" },
+  { id: "errors", label: "Erreurs" },
+  { id: "sdk", label: "SDK TypeScript" },
 ];
 
 function CodeTabs({ examples }: { examples: Record<Lang, string> }) {
@@ -203,14 +203,14 @@ export default function ApiDocs() {
   const [active, setActive] = useState<string>("auth");
 
   useEffect(() => {
-    document.title = "FillAI API Documentation";
+    document.title = "Documentation API FillAI";
     let meta = document.querySelector('meta[name="description"]');
     if (!meta) {
       meta = document.createElement("meta");
       meta.setAttribute("name", "description");
       document.head.appendChild(meta);
     }
-    meta.setAttribute("content", "REST API reference for FillAI: analyze, fill, search and sign documents.");
+    meta.setAttribute("content", "Référence de l'API REST de FillAI : analyser, remplir, rechercher et signer des documents.");
   }, []);
 
   useEffect(() => {
@@ -232,7 +232,7 @@ export default function ApiDocs() {
       <header className="border-b border-border sticky top-0 bg-background/80 backdrop-blur z-10">
         <div className="max-w-7xl mx-auto px-6 py-3 flex items-center justify-between">
           <Link to="/" className="font-semibold">FillAI</Link>
-          <span className="text-sm text-muted-foreground">API Reference</span>
+          <span className="text-sm text-muted-foreground">Référence API</span>
         </div>
       </header>
 
@@ -270,26 +270,26 @@ export default function ApiDocs() {
         {/* Content */}
         <main className="col-span-12 md:col-span-9 lg:col-span-10 space-y-16">
           <section>
-            <h1 className="text-3xl font-bold mb-2">FillAI API</h1>
+            <h1 className="text-3xl font-bold mb-2">API FillAI</h1>
             <p className="text-muted-foreground">
-              Programmatic access to document analysis, filling, search and signature flows. All requests are
-              authenticated and scoped to the calling user's workspace.
+              Accès programmatique à l'analyse, au remplissage, à la recherche et aux flux de signature de documents.
+              Toutes les requêtes sont authentifiées et limitées à l'espace de travail de l'utilisateur appelant.
             </p>
             <div className="mt-4 text-sm">
-              <span className="text-muted-foreground">Base URL:</span>{" "}
+              <span className="text-muted-foreground">URL de base :</span>{" "}
               <code className="bg-muted px-2 py-0.5 rounded">{baseUrl}</code>
             </div>
           </section>
 
           <section id="auth">
-            <h2 className="text-2xl font-semibold mb-3">Authentication</h2>
+            <h2 className="text-2xl font-semibold mb-3">Authentification</h2>
             <p className="text-muted-foreground mb-4">
-              Every request requires a valid Supabase user JWT in the <code>Authorization</code> header
-              and the publishable anon key in <code>apikey</code>.
+              Chaque requête nécessite un JWT utilisateur Supabase valide dans l'en-tête <code>Authorization</code>
+              et la clé publishable anon dans <code>apikey</code>.
             </p>
             <div className="grid lg:grid-cols-2 gap-4">
               <div>
-                <h3 className="font-medium mb-2">Required headers</h3>
+                <h3 className="font-medium mb-2">En-têtes requis</h3>
                 <pre className="text-xs bg-muted p-3 rounded-md overflow-x-auto">
 {`Authorization: Bearer <user_jwt>
 apikey: ${ANON}
@@ -297,7 +297,7 @@ Content-Type: application/json`}
                 </pre>
               </div>
               <div>
-                <h3 className="font-medium mb-2">Get the user JWT (browser)</h3>
+                <h3 className="font-medium mb-2">Récupérer le JWT utilisateur (navigateur)</h3>
                 <pre className="text-xs bg-muted p-3 rounded-md overflow-x-auto">
 {`const { data } = await supabase.auth.getSession();
 const jwt = data.session?.access_token;`}
@@ -318,11 +318,11 @@ const jwt = data.session?.access_token;`}
                   <h3 className="text-xl font-semibold mb-2">{ep.title}</h3>
                   <p className="text-muted-foreground text-sm mb-4">{ep.description}</p>
 
-                  <h4 className="text-sm font-medium mb-2">Body parameters</h4>
+                  <h4 className="text-sm font-medium mb-2">Paramètres du body</h4>
                   <table className="w-full text-sm border border-border rounded">
                     <thead className="bg-muted/50 text-muted-foreground">
                       <tr>
-                        <th className="text-left p-2 font-medium">Name</th>
+                        <th className="text-left p-2 font-medium">Nom</th>
                         <th className="text-left p-2 font-medium">Type</th>
                         <th className="text-left p-2 font-medium">Description</th>
                       </tr>
@@ -341,7 +341,7 @@ const jwt = data.session?.access_token;`}
                     </tbody>
                   </table>
 
-                  <h4 className="text-sm font-medium mt-4 mb-2">Response</h4>
+                  <h4 className="text-sm font-medium mt-4 mb-2">Réponse</h4>
                   <pre className="text-xs bg-muted p-3 rounded-md overflow-x-auto">
                     <code>{ep.response}</code>
                   </pre>
@@ -355,13 +355,13 @@ const jwt = data.session?.access_token;`}
           </section>
 
           <section id="errors">
-            <h2 className="text-2xl font-semibold mb-3">Error codes</h2>
+            <h2 className="text-2xl font-semibold mb-3">Codes d'erreur</h2>
             <table className="w-full text-sm border border-border rounded">
               <thead className="bg-muted/50 text-muted-foreground">
                 <tr>
                   <th className="text-left p-2 font-medium">Code</th>
-                  <th className="text-left p-2 font-medium">Name</th>
-                  <th className="text-left p-2 font-medium">Meaning</th>
+                  <th className="text-left p-2 font-medium">Nom</th>
+                  <th className="text-left p-2 font-medium">Signification</th>
                 </tr>
               </thead>
               <tbody>
@@ -377,9 +377,9 @@ const jwt = data.session?.access_token;`}
           </section>
 
           <section id="sdk">
-            <h2 className="text-2xl font-semibold mb-3">TypeScript SDK</h2>
+            <h2 className="text-2xl font-semibold mb-3">SDK TypeScript</h2>
             <p className="text-muted-foreground mb-4">
-              A typed SDK is planned. The intended usage will look like this:
+              Un SDK typé est prévu. Voici à quoi ressemblera son utilisation :
             </p>
             <pre className="text-xs bg-muted p-3 rounded-md overflow-x-auto">
 {`import { FillAI } from "@braindcode/fillai-sdk";
@@ -391,7 +391,7 @@ const filled   = await client.fill({ documentId: analysis.id, values: { full_nam
 const matches  = await client.searchRag({ query: "company SIRET" });`}
             </pre>
             <p className="text-muted-foreground text-sm mt-3">
-              Until the SDK is published, use <code>supabase.functions.invoke()</code> from the JS examples above.
+              En attendant la publication du SDK, utilise <code>supabase.functions.invoke()</code> avec les exemples JS ci-dessus.
             </p>
           </section>
         </main>

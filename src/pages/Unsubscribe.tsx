@@ -26,7 +26,7 @@ export default function Unsubscribe() {
         else if (data.reason === "already_unsubscribed") setState("already");
         else setState("invalid");
       } catch (e: any) {
-        setError(e?.message || "Unknown error");
+        setError(e?.message || "Erreur inconnue");
         setState("error");
       }
     })();
@@ -42,7 +42,7 @@ export default function Unsubscribe() {
       else if (data?.reason === "already_unsubscribed") setState("already");
       else setState("error");
     } catch (e: any) {
-      setError(e?.message || "Failed to unsubscribe");
+      setError(e?.message || "Échec du désabonnement");
       setState("error");
     }
   };
@@ -50,19 +50,19 @@ export default function Unsubscribe() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-background p-6">
       <Card className="max-w-md w-full p-8 text-center space-y-4">
-        <h1 className="text-2xl font-semibold">Unsubscribe</h1>
-        {state === "loading" && <p className="text-muted-foreground">Verifying your link…</p>}
-        {state === "invalid" && <p className="text-muted-foreground">This unsubscribe link is invalid or has expired.</p>}
-        {state === "already" && <p className="text-muted-foreground">You're already unsubscribed from these emails.</p>}
+        <h1 className="text-2xl font-semibold">Désabonnement</h1>
+        {state === "loading" && <p className="text-muted-foreground">Vérification du lien…</p>}
+        {state === "invalid" && <p className="text-muted-foreground">Ce lien de désabonnement est invalide ou a expiré.</p>}
+        {state === "already" && <p className="text-muted-foreground">Tu es déjà désabonné de ces e-mails.</p>}
         {state === "valid" && (
           <>
-            <p className="text-muted-foreground">Click the button below to stop receiving emails at this address.</p>
-            <Button onClick={confirm} className="w-full">Confirm unsubscribe</Button>
+            <p className="text-muted-foreground">Clique sur le bouton ci-dessous pour ne plus recevoir d'e-mails à cette adresse.</p>
+            <Button onClick={confirm} className="w-full">Confirmer le désabonnement</Button>
           </>
         )}
-        {state === "submitting" && <p className="text-muted-foreground">Processing…</p>}
-        {state === "done" && <p className="text-foreground">You've been unsubscribed. We won't email you again.</p>}
-        {state === "error" && <p className="text-destructive">{error || "Something went wrong."}</p>}
+        {state === "submitting" && <p className="text-muted-foreground">Traitement en cours…</p>}
+        {state === "done" && <p className="text-foreground">Tu es désabonné. Nous ne t'enverrons plus d'e-mails.</p>}
+        {state === "error" && <p className="text-destructive">{error || "Une erreur est survenue."}</p>}
       </Card>
     </div>
   );

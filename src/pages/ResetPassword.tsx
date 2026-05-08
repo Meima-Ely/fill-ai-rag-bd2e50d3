@@ -16,11 +16,10 @@ export default function ResetPassword() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    document.title = "Reset password — FillAI";
+    document.title = "Réinitialiser le mot de passe — FillAI";
     const { data: sub } = supabase.auth.onAuthStateChange((event) => {
       if (event === "PASSWORD_RECOVERY" || event === "SIGNED_IN") setReady(true);
     });
-    // If user already has a recovery session
     supabase.auth.getSession().then(({ data }) => {
       if (data.session) setReady(true);
     });
@@ -29,13 +28,13 @@ export default function ResetPassword() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (password.length < 6) return toast.error("Password must be at least 6 characters");
-    if (password !== confirm) return toast.error("Passwords do not match");
+    if (password.length < 6) return toast.error("Le mot de passe doit contenir au moins 6 caractères");
+    if (password !== confirm) return toast.error("Les mots de passe ne correspondent pas");
     setBusy(true);
     const { error } = await supabase.auth.updateUser({ password });
     setBusy(false);
     if (error) return toast.error(error.message);
-    toast.success("Password updated");
+    toast.success("Mot de passe mis à jour");
     navigate("/dashboard");
   };
 
@@ -48,26 +47,26 @@ export default function ResetPassword() {
               <Sparkles className="h-5 w-5" />
             </div>
             <div>
-              <h1 className="text-lg font-semibold">Reset password</h1>
-              <p className="text-xs text-muted-foreground">Choose a new password for your account</p>
+              <h1 className="text-lg font-semibold">Réinitialiser le mot de passe</h1>
+              <p className="text-xs text-muted-foreground">Choisis un nouveau mot de passe pour ton compte</p>
             </div>
           </div>
 
           {!ready ? (
             <p className="text-sm text-muted-foreground">
-              Open this page from the password reset email to continue.
+              Ouvre cette page depuis l'e-mail de réinitialisation pour continuer.
             </p>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-3">
               <div className="space-y-2">
-                <Label htmlFor="pw">New password</Label>
+                <Label htmlFor="pw">Nouveau mot de passe</Label>
                 <Input id="pw" type="password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="pw2">Confirm password</Label>
+                <Label htmlFor="pw2">Confirmer le mot de passe</Label>
                 <Input id="pw2" type="password" required minLength={6} value={confirm} onChange={(e) => setConfirm(e.target.value)} />
               </div>
-              <Button type="submit" className="w-full" disabled={busy}>Update password</Button>
+              <Button type="submit" className="w-full" disabled={busy}>Mettre à jour le mot de passe</Button>
             </form>
           )}
         </CardContent>

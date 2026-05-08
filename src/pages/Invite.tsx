@@ -21,7 +21,7 @@ export default function Invite() {
     setStatus("accepting");
     const { data, error } = await supabase.functions.invoke("accept-invitation", { body: { invitation_token: token } });
     if (error || (data as any)?.error) {
-      setError((data as any)?.error || error?.message || "Failed");
+      setError((data as any)?.error || error?.message || "Échec");
       setStatus("error");
     } else {
       setStatus("done");
@@ -36,23 +36,23 @@ export default function Invite() {
           {status === "checking" && <Loader2 className="mx-auto h-8 w-8 animate-spin text-primary" />}
           {status === "ready" && (
             <>
-              <h2 className="text-xl font-semibold">You've been invited</h2>
-              <p className="text-sm text-muted-foreground">Join the workspace to collaborate.</p>
-              <Button onClick={accept} className="w-full">Accept invitation</Button>
+              <h2 className="text-xl font-semibold">Tu as été invité</h2>
+              <p className="text-sm text-muted-foreground">Rejoins l'espace de travail pour collaborer.</p>
+              <Button onClick={accept} className="w-full">Accepter l'invitation</Button>
             </>
           )}
           {status === "accepting" && <Loader2 className="mx-auto h-8 w-8 animate-spin text-primary" />}
           {status === "done" && (
             <>
               <CheckCircle2 className="mx-auto h-10 w-10 text-primary" />
-              <p>Welcome aboard! Redirecting…</p>
+              <p>Bienvenue à bord ! Redirection…</p>
             </>
           )}
           {status === "error" && (
             <>
               <AlertCircle className="mx-auto h-10 w-10 text-destructive" />
               <p className="text-sm text-destructive">{error}</p>
-              <Button variant="outline" onClick={() => navigate("/")}>Go to dashboard</Button>
+              <Button variant="outline" onClick={() => navigate("/")}>Aller au tableau de bord</Button>
             </>
           )}
         </CardContent>
