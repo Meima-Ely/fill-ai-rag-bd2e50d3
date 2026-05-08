@@ -490,12 +490,12 @@ Deno.serve(async (req) => {
   try {
     const { token, signature_data, field_values } = await req.json();
     if (!token || !signature_data) {
-      return new Response(JSON.stringify({ error: "Missing fields" }), {
+      return new Response(JSON.stringify({ error: "Champs manquants" }), {
         status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
     if (!signature_data.startsWith("data:image/")) {
-      return new Response(JSON.stringify({ error: "Invalid signature" }), {
+      return new Response(JSON.stringify({ error: "Signature invalide" }), {
         status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
@@ -511,17 +511,17 @@ Deno.serve(async (req) => {
     const { data: r } = await supabase
       .from("signature_requests").select("*").eq("token", token).maybeSingle();
     if (!r) {
-      return new Response(JSON.stringify({ error: "Not found" }), {
+      return new Response(JSON.stringify({ error: "Introuvable" }), {
         status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
     if (r.status === "signed") {
-      return new Response(JSON.stringify({ error: "Already signed" }), {
+      return new Response(JSON.stringify({ error: "Déjà signé" }), {
         status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
     if (new Date(r.expires_at).getTime() < Date.now()) {
-      return new Response(JSON.stringify({ error: "Request expired" }), {
+      return new Response(JSON.stringify({ error: "Demande expirée" }), {
         status: 410, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
@@ -543,7 +543,7 @@ Deno.serve(async (req) => {
       if (v == null || String(v).trim() === "") missing.push(f.field_name);
     }
     if (missing.length > 0) {
-      return new Response(JSON.stringify({ error: `Missing required fields: ${missing.join(", ")}` }), {
+      return new Response(JSON.stringify({ error: `Champs obligatoires manquants : ${missing.join(", ")}` }), {
         status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }

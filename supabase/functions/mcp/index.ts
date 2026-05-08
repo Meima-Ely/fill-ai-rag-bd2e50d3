@@ -173,7 +173,7 @@ app.options("/*", (c) => new Response(null, { headers: corsHeaders }));
 app.all("/*", async (c) => {
   const auth = await resolveAuth(c.req.header("Authorization") ?? null);
   if (!auth) {
-    return new Response(JSON.stringify({ error: "Unauthorized" }), {
+    return new Response(JSON.stringify({ error: "Non autorisé" }), {
       status: 401,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });

@@ -95,7 +95,7 @@ async function handlePreview(req: Request): Promise<Response> {
   const authHeader = req.headers.get('Authorization')
 
   if (!apiKey || authHeader !== `Bearer ${apiKey}`) {
-    return new Response(JSON.stringify({ error: 'Unauthorized' }), {
+    return new Response(JSON.stringify({ error: 'Non autorisé' }), {
       status: 401,
       headers: { ...previewCorsHeaders, 'Content-Type': 'application/json' },
     })
@@ -106,7 +106,7 @@ async function handlePreview(req: Request): Promise<Response> {
     const body = await req.json()
     type = body.type
   } catch (error) {
-    return new Response(JSON.stringify({ error: 'Invalid JSON in request body' }), {
+    return new Response(JSON.stringify({ error: 'JSON invalide dans le corps de la requête' }), {
       status: 400,
       headers: { ...previewCorsHeaders, 'Content-Type': 'application/json' },
     })
@@ -115,7 +115,7 @@ async function handlePreview(req: Request): Promise<Response> {
   const EmailTemplate = EMAIL_TEMPLATES[type]
 
   if (!EmailTemplate) {
-    return new Response(JSON.stringify({ error: `Unknown email type: ${type}` }), {
+    return new Response(JSON.stringify({ error: `Type d'e-mail inconnu : ${type}` }), {
       status: 400,
       headers: { ...previewCorsHeaders, 'Content-Type': 'application/json' },
     })
@@ -137,7 +137,7 @@ async function handleWebhook(req: Request): Promise<Response> {
   if (!apiKey) {
     console.error('LOVABLE_API_KEY not configured')
     return new Response(
-      JSON.stringify({ error: 'Server configuration error' }),
+      JSON.stringify({ error: 'Erreur de configuration du serveur' }),
       { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     )
   }
@@ -161,7 +161,7 @@ async function handleWebhook(req: Request): Promise<Response> {
         case 'invalid_timestamp':
         case 'stale_timestamp':
           console.error('Invalid webhook signature', { error: error.message })
-          return new Response(JSON.stringify({ error: 'Invalid signature' }), {
+          return new Response(JSON.stringify({ error: 'Signature invalide' }), {
             status: 401,
             headers: { ...corsHeaders, 'Content-Type': 'application/json' },
           })
@@ -169,7 +169,7 @@ async function handleWebhook(req: Request): Promise<Response> {
         case 'invalid_json':
           console.error('Invalid webhook payload', { error: error.message })
           return new Response(
-            JSON.stringify({ error: 'Invalid webhook payload' }),
+            JSON.stringify({ error: 'Charge utile du webhook invalide' }),
             { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
           )
       }
@@ -177,7 +177,7 @@ async function handleWebhook(req: Request): Promise<Response> {
 
     console.error('Webhook verification failed', { error })
     return new Response(
-      JSON.stringify({ error: 'Invalid webhook payload' }),
+      JSON.stringify({ error: 'Charge utile du webhook invalide' }),
       { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     )
   }
@@ -185,7 +185,7 @@ async function handleWebhook(req: Request): Promise<Response> {
   if (!run_id) {
     console.error('Webhook payload missing run_id')
     return new Response(
-      JSON.stringify({ error: 'Invalid webhook payload' }),
+      JSON.stringify({ error: 'Charge utile du webhook invalide' }),
       {
         status: 400,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -196,7 +196,7 @@ async function handleWebhook(req: Request): Promise<Response> {
   if (payload.version !== '1') {
     console.error('Unsupported payload version', { version: payload.version, run_id })
     return new Response(
-      JSON.stringify({ error: `Unsupported payload version: ${payload.version}` }),
+      JSON.stringify({ error: `Version de charge utile non prise en charge : ${payload.version}` }),
       {
         status: 400,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -213,7 +213,7 @@ async function handleWebhook(req: Request): Promise<Response> {
   if (!EmailTemplate) {
     console.error('Unknown email type', { emailType, run_id })
     return new Response(
-      JSON.stringify({ error: `Unknown email type: ${emailType}` }),
+      JSON.stringify({ error: `Type d'e-mail inconnu : ${emailType}` }),
       { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     )
   }
@@ -276,9 +276,9 @@ async function handleWebhook(req: Request): Promise<Response> {
       template_name: emailType,
       recipient_email: payload.data.email,
       status: 'failed',
-      error_message: 'Failed to enqueue email',
+      error_message: 'Échec de la mise en file d'attente de l'e-mail',
     })
-    return new Response(JSON.stringify({ error: 'Failed to enqueue email' }), {
+    return new Response(JSON.stringify({ error: 'Échec de la mise en file d'attente de l'e-mail' }), {
       status: 500,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     })

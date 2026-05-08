@@ -195,7 +195,7 @@ Deno.serve(async (req) => {
 
   try {
     const authHeader = req.headers.get("Authorization");
-    if (!authHeader?.startsWith("Bearer ")) return json({ error: "Unauthorized" }, 401);
+    if (!authHeader?.startsWith("Bearer ")) return json({ error: "Non autorisé" }, 401);
 
     const supabase = createClient(
       Deno.env.get("SUPABASE_URL")!,
@@ -204,13 +204,13 @@ Deno.serve(async (req) => {
     const { data: udata, error: uerr } = await supabase.auth.getUser(
       authHeader.replace("Bearer ", ""),
     );
-    if (uerr || !udata.user) return json({ error: "Invalid token" }, 401);
+    if (uerr || !udata.user) return json({ error: "Jeton invalide" }, 401);
     const userId = udata.user.id;
 
     const body = await req.json();
     const { template_type, prompt, details } = body ?? {};
     if (!template_type || !prompt || typeof prompt !== "string" || prompt.trim().length < 5) {
-      return json({ error: "template_type and a descriptive prompt are required" }, 400);
+      return json({ error: "template_type et un prompt descriptif sont requis" }, 400);
     }
 
     // Quota check
@@ -219,7 +219,7 @@ Deno.serve(async (req) => {
       _env: "sandbox",
     });
     if (quota && (quota as any).allowed === false) {
-      return json({ error: "Document quota reached for this month", quota }, 402);
+      return json({ error: "Quota de documents atteint pour ce mois", quota }, 402);
     }
 
     let tpl: TemplateData;
@@ -227,8 +227,8 @@ Deno.serve(async (req) => {
       tpl = await generateTemplate(template_type, prompt, details);
     } catch (e) {
       const msg = (e as Error).message;
-      if (msg === "RATE_LIMIT") return json({ error: "AI rate limit reached, please retry shortly." }, 429);
-      if (msg === "CREDITS_EXHAUSTED") return json({ error: "AI credits exhausted. Add funds in Settings → Workspace → Usage." }, 402);
+      if (msg === "RATE_LIMIT") return json({ error: "Limite IA atteinte, réessaie dans un instant." }, 429);
+      if (msg === "CREDITS_EXHAUSTED") return json({ error: "Crédits IA épuisés. Ajoute du crédit dans Paramètres → Espace de travail → Utilisation." }, 402);
       throw e;
     }
 
@@ -245,7 +245,7 @@ Deno.serve(async (req) => {
     const { error: upErr } = await supabase.storage
       .from("documents")
       .upload(filePath, bytes, { contentType: "application/pdf", upsert: true });
-    if (upErr) return json({ error: "Upload failed: " + upErr.message }, 500);
+    if (upErr) return json({ error: "Échec de l\'envoi : " + upErr.message }, 500);
 
     const { error: docErr } = await supabase.from("documents").insert({
       id: documentId,
@@ -259,7 +259,7 @@ Deno.serve(async (req) => {
       fields_total: fieldMeta.length,
       fields_filled: 0,
     });
-    if (docErr) return json({ error: "DB insert failed: " + docErr.message }, 500);
+    if (docErr) return json({ error: "Échec de l\'insertion en base : " + docErr.message }, 500);
 
     if (fieldMeta.length > 0) {
       const rows = fieldMeta.map((f) => ({

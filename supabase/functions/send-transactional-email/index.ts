@@ -46,7 +46,7 @@ Deno.serve(async (req) => {
   if (!supabaseUrl || !supabaseServiceKey) {
     console.error('Missing required environment variables')
     return new Response(
-      JSON.stringify({ error: 'Server configuration error' }),
+      JSON.stringify({ error: 'Erreur de configuration du serveur' }),
       {
         status: 500,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -71,7 +71,7 @@ Deno.serve(async (req) => {
     }
   } catch {
     return new Response(
-      JSON.stringify({ error: 'Invalid JSON in request body' }),
+      JSON.stringify({ error: 'JSON invalide dans le corps de la requête' }),
       {
         status: 400,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -113,7 +113,7 @@ Deno.serve(async (req) => {
   if (!effectiveRecipient) {
     return new Response(
       JSON.stringify({
-        error: 'recipientEmail is required (unless the template defines a fixed recipient)',
+        error: 'recipientEmail est requis (sauf si le modèle définit un destinataire fixe)',
       }),
       {
         status: 400,
@@ -138,7 +138,7 @@ Deno.serve(async (req) => {
       effectiveRecipient,
     })
     return new Response(
-      JSON.stringify({ error: 'Failed to verify suppression status' }),
+      JSON.stringify({ error: 'Échec de la vérification du statut de suppression' }),
       {
         status: 500,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -189,7 +189,7 @@ Deno.serve(async (req) => {
       error_message: 'Failed to look up unsubscribe token',
     })
     return new Response(
-      JSON.stringify({ error: 'Failed to prepare email' }),
+      JSON.stringify({ error: 'Échec de la préparation de l'e-mail' }),
       {
         status: 500,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -222,7 +222,7 @@ Deno.serve(async (req) => {
         error_message: 'Failed to create unsubscribe token',
       })
       return new Response(
-        JSON.stringify({ error: 'Failed to prepare email' }),
+        JSON.stringify({ error: 'Échec de la préparation de l'e-mail' }),
         {
           status: 500,
           headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -251,7 +251,7 @@ Deno.serve(async (req) => {
         error_message: 'Failed to confirm unsubscribe token storage',
       })
       return new Response(
-        JSON.stringify({ error: 'Failed to prepare email' }),
+        JSON.stringify({ error: 'Échec de la préparation de l'e-mail' }),
         {
           status: 500,
           headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -338,10 +338,10 @@ Deno.serve(async (req) => {
       template_name: templateName,
       recipient_email: effectiveRecipient,
       status: 'failed',
-      error_message: 'Failed to enqueue email',
+      error_message: 'Échec de la mise en file d'attente de l'e-mail',
     })
 
-    return new Response(JSON.stringify({ error: 'Failed to enqueue email' }), {
+    return new Response(JSON.stringify({ error: 'Échec de la mise en file d'attente de l'e-mail' }), {
       status: 500,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     })

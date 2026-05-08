@@ -30,13 +30,13 @@ serve(async (req) => {
 
   try {
     const authHeader = req.headers.get("Authorization");
-    if (!authHeader?.startsWith("Bearer ")) return json({ error: "Unauthorized" }, 401);
+    if (!authHeader?.startsWith("Bearer ")) return json({ error: "Non autorisé" }, 401);
 
     const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
     const { data: userData, error: userErr } = await supabase.auth.getUser(
       authHeader.replace("Bearer ", ""),
     );
-    if (userErr || !userData.user) return json({ error: "Invalid token" }, 401);
+    if (userErr || !userData.user) return json({ error: "Jeton invalide" }, 401);
     const userId = userData.user.id;
 
     const { rateLimit, logAudit } = await import("../_shared/security.ts");
@@ -44,7 +44,7 @@ serve(async (req) => {
     if (!apiRl.allowed) {
       await logAudit(req, { user_id: userId, action: "rate_limited", resource_type: "api", success: false });
       return json({
-        error: `Rate limit exceeded`,
+        error: `Limite de requêtes dépassée`,
         limit: apiRl.limit,
         partial: true,
         filled_url: null,
@@ -54,7 +54,7 @@ serve(async (req) => {
     if (!fillRl.allowed) {
       await logAudit(req, { user_id: userId, action: "rate_limited", resource_type: "fill", success: false });
       return json({
-        error: `Rate limit exceeded`,
+        error: `Limite de requêtes dépassée`,
         limit: fillRl.limit,
         partial: true,
         filled_url: null,
@@ -64,7 +64,7 @@ serve(async (req) => {
     const body = (await req.json()) as FillBody;
     const { document_id, field_values, flatten = true } = body;
     if (!document_id || typeof field_values !== "object" || field_values === null) {
-      return json({ error: "document_id and field_values are required" }, 400);
+      return json({ error: "document_id et field_values sont requis" }, 400);
     }
     const { data: doc, error: docErr } = await supabase
       .from("documents")
@@ -72,7 +72,7 @@ serve(async (req) => {
       .eq("id", document_id)
       .eq("user_id", userId)
       .single();
-    if (docErr || !doc) return json({ error: "Document not found" }, 404);
+    if (docErr || !doc) return json({ error: "Document introuvable" }, 404);
 
     const { data: fields } = await supabase
       .from("document_fields")
@@ -365,7 +365,7 @@ serve(async (req) => {
     const { error: upErr } = await supabase.storage
       .from("documents")
       .upload(outPath, outBytes, { contentType: "application/pdf", upsert: true });
-    if (upErr) return json({ error: "Upload failed: " + upErr.message }, 500);
+    if (upErr) return json({ error: "Échec de l\'envoi : " + upErr.message }, 500);
 
     const { data: signed } = await supabase.storage
       .from("documents")

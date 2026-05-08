@@ -12,7 +12,7 @@ Deno.serve(async (req) => {
     const url = new URL(req.url);
     const token = url.searchParams.get("token");
     if (!token) {
-      return new Response(JSON.stringify({ error: "Missing token" }), {
+      return new Response(JSON.stringify({ error: "Jeton manquant" }), {
         status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
@@ -25,7 +25,7 @@ Deno.serve(async (req) => {
       .select("id, document_id, signer_name, signer_email, status, message, expires_at, signed_at, signature_data, signed_pdf_path")
       .eq("token", token).maybeSingle();
     if (!r) {
-      return new Response(JSON.stringify({ error: "Not found" }), {
+      return new Response(JSON.stringify({ error: "Introuvable" }), {
         status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }

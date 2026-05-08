@@ -9,15 +9,15 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
   try {
     const auth = req.headers.get("Authorization");
-    if (!auth) return j({ error: "Unauthorized" }, 401);
+    if (!auth) return j({ error: "Non autorisé" }, 401);
     const supa = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
       global: { headers: { Authorization: auth } },
     });
     const { data: claims } = await supa.auth.getClaims(auth.replace("Bearer ", ""));
-    if (!claims?.claims) return j({ error: "Unauthorized" }, 401);
+    if (!claims?.claims) return j({ error: "Non autorisé" }, 401);
 
     const { webhook_url, text, blocks } = await req.json();
-    if (!webhook_url || !text) return j({ error: "webhook_url and text required" }, 400);
+    if (!webhook_url || !text) return j({ error: "webhook_url et text requis" }, 400);
     const r = await fetch(webhook_url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },

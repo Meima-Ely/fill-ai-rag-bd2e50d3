@@ -11,12 +11,12 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
   try {
     const auth = req.headers.get("Authorization");
-    if (!auth) return j({ error: "Unauthorized" }, 401);
+    if (!auth) return j({ error: "Non autorisé" }, 401);
     const supa = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
       global: { headers: { Authorization: auth } },
     });
     const { data: claims } = await supa.auth.getClaims(auth.replace("Bearer ", ""));
-    if (!claims?.claims) return j({ error: "Unauthorized" }, 401);
+    if (!claims?.claims) return j({ error: "Non autorisé" }, 401);
     // Service-role client for storage reads — filled/* and signed/* paths are
     // not under the user's folder, so user-scoped RLS would block download.
     const admin = createClient(
@@ -26,17 +26,17 @@ Deno.serve(async (req) => {
 
     const { document_path, name = "document.pdf", folder_name = "FillAI" } = await req.json();
     console.log("[drive-upload] start", { document_path, name, folder_name });
-    if (!document_path) return j({ error: "document_path required" }, 400);
+    if (!document_path) return j({ error: "document_path requis" }, 400);
 
     const LOV = Deno.env.get("LOVABLE_API_KEY");
     const KEY = Deno.env.get("GOOGLE_DRIVE_API_KEY");
     if (!LOV) {
       console.error("[drive-upload] missing LOVABLE_API_KEY");
-      return j({ error: "Server misconfigured: LOVABLE_API_KEY missing" }, 500);
+      return j({ error: "Serveur mal configuré : LOVABLE_API_KEY manquante" }, 500);
     }
     if (!KEY) {
       console.error("[drive-upload] missing GOOGLE_DRIVE_API_KEY");
-      return j({ error: "Google Drive not connected" }, 400);
+      return j({ error: "Google Drive n'est pas connecté" }, 400);
     }
     const headers = { Authorization: `Bearer ${LOV}`, "X-Connection-Api-Key": KEY };
 
@@ -46,7 +46,7 @@ Deno.serve(async (req) => {
     const listText = await listRes.text();
     if (!listRes.ok) {
       console.error("[drive-upload] folder list failed", listRes.status, listText.slice(0, 500));
-      return j({ error: `Drive folder lookup failed (${listRes.status}): ${listText.slice(0, 200)}`, fallback: true }, 502);
+      return j({ error: `Échec de la recherche du dossier Drive (${listRes.status}) : ${listText.slice(0, 200)}`, fallback: true }, 502);
     }
     let list: any = {}; try { list = JSON.parse(listText); } catch {}
     let folderId = list.files?.[0]?.id as string | undefined;
@@ -60,7 +60,7 @@ Deno.serve(async (req) => {
       const createdText = await createdRes.text();
       if (!createdRes.ok) {
         console.error("[drive-upload] folder create failed", createdRes.status, createdText.slice(0, 500));
-        return j({ error: `Drive folder create failed (${createdRes.status})`, fallback: true }, 502);
+        return j({ error: `Échec de la création du dossier Drive (${createdRes.status})`, fallback: true }, 502);
       }
       try { folderId = JSON.parse(createdText).id; } catch {}
       console.log("[drive-upload] folder created", { folderId });
@@ -70,7 +70,7 @@ Deno.serve(async (req) => {
     const { data: blob, error: dlErr } = await admin.storage.from("documents").download(document_path);
     if (dlErr || !blob) {
       console.error("[drive-upload] storage download failed", { document_path, dlErr });
-      return j({ error: `File not found in storage: ${document_path}` }, 404);
+      return j({ error: `Fichier introuvable dans le stockage : ${document_path}` }, 404);
     }
     const bytes = new Uint8Array(await blob.arrayBuffer());
     console.log("[drive-upload] downloaded bytes", bytes.length);

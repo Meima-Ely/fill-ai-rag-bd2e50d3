@@ -86,7 +86,7 @@ Deno.serve(async (req) => {
   if (!apiKey || !supabaseUrl || !supabaseServiceKey) {
     console.error('Missing required environment variables')
     return new Response(
-      JSON.stringify({ error: 'Server configuration error' }),
+      JSON.stringify({ error: 'Erreur de configuration du serveur' }),
       { status: 500, headers: { 'Content-Type': 'application/json' } }
     )
   }
@@ -94,7 +94,7 @@ Deno.serve(async (req) => {
   const authHeader = req.headers.get('Authorization')
   if (!authHeader?.startsWith('Bearer ')) {
     return new Response(
-      JSON.stringify({ error: 'Unauthorized' }),
+      JSON.stringify({ error: 'Non autorisé' }),
       { status: 401, headers: { 'Content-Type': 'application/json' } }
     )
   }
@@ -106,7 +106,7 @@ Deno.serve(async (req) => {
   const claims = parseJwtClaims(token)
   if (claims?.role !== 'service_role') {
     return new Response(
-      JSON.stringify({ error: 'Forbidden' }),
+      JSON.stringify({ error: 'Accès refusé' }),
       { status: 403, headers: { 'Content-Type': 'application/json' } }
     )
   }

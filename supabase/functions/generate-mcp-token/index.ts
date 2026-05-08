@@ -21,7 +21,7 @@ serve(async (req) => {
   try {
     const authHeader = req.headers.get("Authorization");
     if (!authHeader) {
-      return new Response(JSON.stringify({ error: "Unauthorized" }), {
+      return new Response(JSON.stringify({ error: "Non autorisé" }), {
         status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
@@ -29,7 +29,7 @@ serve(async (req) => {
     const admin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
     const { data: userData, error: userErr } = await admin.auth.getUser(authHeader.replace("Bearer ", ""));
     if (userErr || !userData.user) {
-      return new Response(JSON.stringify({ error: "Invalid token" }), {
+      return new Response(JSON.stringify({ error: "Jeton invalide" }), {
         status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
@@ -39,7 +39,7 @@ serve(async (req) => {
     const label = (body.label as string)?.slice(0, 80) || "MCP Token";
     const workspaceId = body.workspace_id as string | undefined;
     if (!workspaceId) {
-      return new Response(JSON.stringify({ error: "workspace_id required" }), {
+      return new Response(JSON.stringify({ error: "workspace_id requis" }), {
         status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
@@ -49,7 +49,7 @@ serve(async (req) => {
       _workspace_id: workspaceId, _user_id: userId, _roles: ["owner", "admin"],
     });
     if (!roleOk) {
-      return new Response(JSON.stringify({ error: "Forbidden" }), {
+      return new Response(JSON.stringify({ error: "Accès refusé" }), {
         status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }

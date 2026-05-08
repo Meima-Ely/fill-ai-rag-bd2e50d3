@@ -10,20 +10,20 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
   try {
     const auth = req.headers.get("Authorization");
-    if (!auth) return j({ error: "Unauthorized" }, 401);
+    if (!auth) return j({ error: "Non autorisé" }, 401);
     const supa = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
       global: { headers: { Authorization: auth } },
     });
     const { data: claims } = await supa.auth.getClaims(auth.replace("Bearer ", ""));
-    if (!claims?.claims) return j({ error: "Unauthorized" }, 401);
+    if (!claims?.claims) return j({ error: "Non autorisé" }, 401);
 
     const { database_id, properties_map, document } = await req.json();
     // properties_map: { [notion_property_name]: { type, source } } where source is a field_name or static
-    if (!database_id || !document) return j({ error: "database_id and document required" }, 400);
+    if (!database_id || !document) return j({ error: "database_id et document requis" }, 400);
 
     const LOV = Deno.env.get("LOVABLE_API_KEY")!;
     const KEY = Deno.env.get("NOTION_API_KEY");
-    if (!KEY) return j({ error: "Notion not connected" }, 400);
+    if (!KEY) return j({ error: "Notion n'est pas connecté" }, 400);
 
     const properties: Record<string, any> = {};
     for (const [name, def] of Object.entries(properties_map || {})) {
