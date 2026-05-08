@@ -164,7 +164,7 @@ export default function Dashboard() {
                   <div className="flex h-7 w-7 items-center justify-center rounded-full bg-primary/10 text-primary text-sm font-semibold">{i + 1}</div>
                   <div className="font-mono text-sm">{l.user_id.slice(0, 12)}…</div>
                 </div>
-                <Badge>{l.count} docs</Badge>
+                <Badge>{l.count} doc{l.count > 1 ? "s" : ""}</Badge>
               </div>
             ))}
           </CardContent>
