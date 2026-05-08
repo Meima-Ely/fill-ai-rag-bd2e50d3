@@ -42,7 +42,7 @@ Deno.serve(async (req) => {
     displayName: string
     subject: string
     html: string
-    status: 'ready' | "preview_data_required' | "render_failed'
+    status: 'ready' | 'preview_data_required' | 'render_failed'
     errorMessage?: string
   }> = []
 
