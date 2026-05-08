@@ -11,6 +11,55 @@ const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY")!;
 
+function normalize(s: string): string {
+  return s
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9 ]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+type ProfileRow = Record<string, string | null> & {
+  custom_fields?: Record<string, string> | null;
+};
+
+function matchProfileValue(fieldName: string, profile: ProfileRow): string | null {
+  const n = normalize(fieldName);
+  const has = (...terms: string[]) => terms.some((t) => n.includes(t));
+  const v = (k: string) => {
+    const x = profile?.[k];
+    return typeof x === "string" && x.trim() ? x.trim() : null;
+  };
+
+  // Custom fields direct lookup
+  const cf = profile?.custom_fields ?? {};
+  for (const [k, val] of Object.entries(cf)) {
+    if (val && normalize(k) === n) return String(val);
+  }
+
+  if (has("given name", "first name", "firstname", "prenom")) return v("first_name");
+  if (has("family name", "last name", "surname", "lastname") || /\bnom\b/.test(n)) return v("last_name");
+  if (has("full name") || n === "name" || n === "nom complet") {
+    const f = v("first_name"); const l = v("last_name");
+    return [f, l].filter(Boolean).join(" ") || null;
+  }
+  if (has("email", "e mail", "courriel")) return v("email");
+  if (has("phone", "tel", "mobile", "telephone")) return v("phone");
+  if (has("postal", "zip", "code postal") || /\bcp\b/.test(n)) return v("postal_code");
+  if (has("city", "town", "ville")) return v("city");
+  if (has("country", "pays")) return v("country");
+  if (has("address", "street", "adresse", "rue")) return v("address");
+  if (has("company", "societe", "entreprise", "employer")) return v("company");
+  if (has("job title", "position", "poste", "fonction", "job")) return v("job_title");
+  if (has("siret")) return v("siret");
+  if (has("vat", "tva")) return v("tva_number");
+  if (has("iban")) return v("iban");
+
+  return null;
+}
+
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
@@ -42,6 +91,34 @@ serve(async (req) => {
       });
     }
 
+    // 1. Load user profile
+    const { data: profile } = await supabase
+      .from("user_profiles")
+      .select(
+        "first_name,last_name,email,phone,address,city,postal_code,country,company,job_title,siret,tva_number,iban,custom_fields"
+      )
+      .eq("user_id", userData.user.id)
+      .maybeSingle();
+
+    // 2. Try direct match against profile
+    if (profile) {
+      const direct = matchProfileValue(fieldName, profile as ProfileRow);
+      if (direct) {
+        return new Response(JSON.stringify({ suggestion: direct, source: "profile" }), {
+          status: 200,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+    }
+
+    // 3. Fallback: ask AI, enriched with profile snapshot
+    const profileSnapshot = profile
+      ? Object.entries(profile)
+          .filter(([k, v]) => k !== "custom_fields" && typeof v === "string" && v)
+          .map(([k, v]) => `${k}: ${v}`)
+          .join("\n")
+      : "";
+
     const aiResp = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
       method: "POST",
       headers: {
@@ -54,11 +131,14 @@ serve(async (req) => {
           {
             role: "system",
             content:
-              "You suggest realistic example values for form fields. Return only the value, no explanation, no quotes.",
+              "You suggest values for form fields. Prefer the user's real profile data when relevant. Return only the value, no explanation, no quotes.",
           },
           {
             role: "user",
-            content: `Suggest a realistic value for the field "${fieldName}" (type: ${fieldType}) in a document called "${documentName}".`,
+            content:
+              `User profile:\n${profileSnapshot || "(none)"}\n\n` +
+              `Suggest a value for the field "${fieldName}" (type: ${fieldType}) in a document called "${documentName}". ` +
+              `If the profile contains relevant info, use it; otherwise suggest a realistic example.`,
           },
         ],
       }),
@@ -84,7 +164,7 @@ serve(async (req) => {
     }
     const data = await aiResp.json();
     const suggestion = data.choices?.[0]?.message?.content?.trim() ?? "";
-    return new Response(JSON.stringify({ suggestion }), {
+    return new Response(JSON.stringify({ suggestion, source: "ai" }), {
       status: 200,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
