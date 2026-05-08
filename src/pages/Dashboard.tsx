@@ -25,15 +25,16 @@ export default function Dashboard() {
 
   useEffect(() => { (async () => {
     const since = subDays(new Date(), 30).toISOString();
-    const [{ data: d }, { count: signedCount }, { data: rags }] = await Promise.all([
+    const [{ data: d }, { count: signedCount }, { count: emailsCount }, { data: rags }] = await Promise.all([
       supabase.from("documents").select("id,name,status,created_at,user_id").gte("created_at", since).order("created_at", { ascending: false }),
       supabase.from("signature_requests").select("*", { count: "exact", head: true }).eq("status", "signed").gte("signed_at", since),
+      supabase.from("signature_requests").select("*", { count: "exact", head: true }).gte("created_at", since),
       supabase.from("rag_sources").select("status"),
     ]);
     const documents = (d || []) as Doc[];
     setDocs(documents);
     setSigned(signedCount || 0);
-    setEmails(0); // placeholder
+    setEmails(emailsCount || 0);
     if (rags) {
       const ready = rags.filter((r: any) => r.status === "ready").length;
       setRagCovered(rags.length ? Math.round((ready / rags.length) * 100) : 0);
