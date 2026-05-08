@@ -83,8 +83,8 @@ const SAMPLE_DATA: Record<string, object> = {
 // Preview endpoint handler - returns rendered HTML without sending email
 async function handlePreview(req: Request): Promise<Response> {
   const previewCorsHeaders = {
-    "Access-Control-Allow-Origin': "*',
-    "Access-Control-Allow-Headers': "authorization, content-type',
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Headers': 'authorization, content-type',
   }
 
   if (req.method === 'OPTIONS') {
