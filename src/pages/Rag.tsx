@@ -182,17 +182,17 @@ export default function Rag() {
       .select("*")
       .eq("user_id", user.id)
       .maybeSingle();
-    if (data) {
-      setProfile(data as unknown as ProfileRow);
-    } else {
-      setProfile({
-        user_id: user.id,
-        first_name: null, last_name: null, email: user.email ?? null,
-        phone: null, address: null, city: null, postal_code: null, country: null,
-        company: null, job_title: null, siret: null, tva_number: null, iban: null,
-        custom_fields: {}, field_updated_at: {}, updated_at: new Date().toISOString(),
-      });
-    }
+    const row = data
+      ? (data as unknown as ProfileRow)
+      : {
+          user_id: user.id,
+          first_name: null, last_name: null, email: user.email ?? null,
+          phone: null, address: null, city: null, postal_code: null, country: null,
+          company: null, job_title: null, siret: null, tva_number: null, iban: null,
+          custom_fields: {}, field_updated_at: {}, updated_at: new Date().toISOString(),
+        };
+    setProfile(row);
+    setSavedProfile(row);
   }, [user]);
 
   useEffect(() => {
