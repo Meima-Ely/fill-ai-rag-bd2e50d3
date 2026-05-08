@@ -111,7 +111,7 @@ export function PDFEditor({
         const doc = await pdfjsLib.getDocument(fileUrl).promise;
         if (!cancelled) setPdf(doc);
       } catch (e) {
-        toast.error("Failed to load PDF");
+        toast.error("Échec du chargement du PDF");
         console.error(e);
       }
     })();
@@ -365,10 +365,10 @@ export function PDFEditor({
       const a = document.createElement("a");
       a.href = url; a.download = "filled.pdf"; a.click();
       URL.revokeObjectURL(url);
-      toast.success("PDF generated");
+      toast.success("PDF généré");
     } catch (e) {
       console.error(e);
-      toast.error("Failed to generate PDF");
+      toast.error("Échec de la génération du PDF");
     } finally {
       setGenerating(false);
     }
@@ -387,14 +387,14 @@ export function PDFEditor({
             variant={mode === "select" ? "secondary" : "ghost"}
             onClick={() => setMode("select")}
           >
-            <MousePointer2 className="mr-1 h-4 w-4" />Select
+            <MousePointer2 className="mr-1 h-4 w-4" />Sélectionner
           </Button>
           <Button
             size="sm"
             variant={mode === "add" ? "default" : "outline"}
             onClick={() => setMode("add")}
           >
-            <Plus className="mr-1 h-4 w-4" />Add field
+            <Plus className="mr-1 h-4 w-4" />Ajouter un champ
           </Button>
 
           <div className="mx-2 h-5 w-px bg-border" />
@@ -424,11 +424,11 @@ export function PDFEditor({
 
           <div className="flex items-center gap-2 text-xs">
             <Switch checked={showAuto} onCheckedChange={setShowAuto} id="auto-toggle" />
-            <Label htmlFor="auto-toggle" className="text-xs">Auto fields</Label>
+            <Label htmlFor="auto-toggle" className="text-xs">Champs auto</Label>
           </div>
           <div className="flex items-center gap-2 text-xs">
             <Switch checked={showManual} onCheckedChange={setShowManual} id="man-toggle" />
-            <Label htmlFor="man-toggle" className="text-xs">Manual fields</Label>
+            <Label htmlFor="man-toggle" className="text-xs">Champs manuels</Label>
           </div>
 
           <div className="mx-2 h-5 w-px bg-border" />
@@ -443,7 +443,7 @@ export function PDFEditor({
           <div className="ml-auto">
             <Button onClick={handleApply} disabled={generating || !pdf}>
               {generating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
-              Apply &amp; Generate PDF
+              Appliquer et générer le PDF
             </Button>
           </div>
         </CardContent>
@@ -550,30 +550,30 @@ export function PDFEditor({
                   </PopoverTrigger>
                   <PopoverContent side="right" className="w-72 space-y-3">
                     <div className="space-y-1">
-                      <Label className="text-xs">Field type</Label>
+                      <Label className="text-xs">Type de champ</Label>
                       <Select
                         value={pendingField.type}
                         onValueChange={(v) => setPendingField({ ...pendingField, type: v as FieldType })}
                       >
                         <SelectTrigger><SelectValue /></SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="text">Text</SelectItem>
-                          <SelectItem value="checkbox">Checkbox</SelectItem>
+                          <SelectItem value="text">Texte</SelectItem>
+                          <SelectItem value="checkbox">Case à cocher</SelectItem>
                           <SelectItem value="date">Date</SelectItem>
-                          <SelectItem value="number">Number</SelectItem>
+                          <SelectItem value="number">Nombre</SelectItem>
                           <SelectItem value="signature">Signature</SelectItem>
                         </SelectContent>
                       </Select>
                     </div>
                     <div className="space-y-1">
-                      <Label className="text-xs">Link to RAG field</Label>
+                      <Label className="text-xs">Lier à un champ RAG</Label>
                       <Select
                         value={pendingField.ragKey ?? "__custom"}
                         onValueChange={(v) => setPendingField({ ...pendingField, ragKey: v === "__custom" ? undefined : v })}
                       >
-                        <SelectTrigger><SelectValue placeholder="Custom" /></SelectTrigger>
+                        <SelectTrigger><SelectValue placeholder="Personnalisé" /></SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="__custom">Custom</SelectItem>
+                          <SelectItem value="__custom">Personnalisé</SelectItem>
                           {ragOptions.map((o) => (
                             <SelectItem key={o.key} value={o.key}>{o.label}</SelectItem>
                           ))}
@@ -581,15 +581,15 @@ export function PDFEditor({
                       </Select>
                     </div>
                     <div className="space-y-1">
-                      <Label className="text-xs">Label</Label>
+                      <Label className="text-xs">Libellé</Label>
                       <Input
                         value={pendingField.label ?? ""}
                         onChange={(e) => setPendingField({ ...pendingField, label: e.target.value })}
-                        placeholder="Field label"
+                        placeholder="Libellé du champ"
                       />
                     </div>
                     <div className="flex items-center justify-between">
-                      <Label htmlFor="req" className="text-xs">Required</Label>
+                      <Label htmlFor="req" className="text-xs">Obligatoire</Label>
                       <Switch
                         id="req"
                         checked={!!pendingField.required}
@@ -597,8 +597,8 @@ export function PDFEditor({
                       />
                     </div>
                     <div className="flex justify-end gap-2 pt-1">
-                      <Button size="sm" variant="ghost" onClick={() => setPendingField(null)}>Cancel</Button>
-                      <Button size="sm" onClick={confirmPending}>Add field</Button>
+                      <Button size="sm" variant="ghost" onClick={() => setPendingField(null)}>Annuler</Button>
+                      <Button size="sm" onClick={confirmPending}>Ajouter le champ</Button>
                     </div>
                   </PopoverContent>
                 </Popover>
@@ -611,7 +611,7 @@ export function PDFEditor({
         <Card className="flex flex-col overflow-hidden">
           <CardContent className="flex h-full flex-col gap-3 p-3">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold">Fields</h3>
+              <h3 className="text-sm font-semibold">Champs</h3>
               <Badge variant="secondary">{fields.length}</Badge>
             </div>
 
@@ -633,7 +633,7 @@ export function PDFEditor({
                           style={{ background: TYPE_BORDER[f.type] }}
                         />
                         <span className="truncate text-xs font-medium">
-                          {f.label ?? f.ragKey ?? `${f.type} field`}
+                          {f.label ?? f.ragKey ?? `Champ ${f.type}`}
                         </span>
                       </div>
                       <div className="flex items-center gap-1">
@@ -653,17 +653,17 @@ export function PDFEditor({
                         <Select value={f.type} onValueChange={(v) => commitField(f.id, { type: v as FieldType })}>
                           <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
                           <SelectContent>
-                            <SelectItem value="text">Text</SelectItem>
-                            <SelectItem value="checkbox">Checkbox</SelectItem>
+                            <SelectItem value="text">Texte</SelectItem>
+                            <SelectItem value="checkbox">Case à cocher</SelectItem>
                             <SelectItem value="date">Date</SelectItem>
-                            <SelectItem value="number">Number</SelectItem>
+                            <SelectItem value="number">Nombre</SelectItem>
                             <SelectItem value="signature">Signature</SelectItem>
                           </SelectContent>
                         </Select>
 
                         {f.type === "checkbox" ? (
                           <div className="flex items-center justify-between text-xs">
-                            <Label>Checked</Label>
+                            <Label>Cochée</Label>
                             <Switch
                               checked={f.value === "true"}
                               onCheckedChange={(v) => commitField(f.id, { value: v ? "true" : "false" })}
@@ -675,7 +675,7 @@ export function PDFEditor({
                               <img src={f.value} alt="Signature" className="max-h-16 rounded border bg-background p-1" />
                             ) : null}
                             <Button size="sm" variant="outline" className="w-full" onClick={() => setSigningFieldId(f.id)}>
-                              {f.value ? "Change signature" : "Sign here"}
+                              {f.value ? "Modifier la signature" : "Signer ici"}
                             </Button>
                           </div>
                         ) : (
@@ -685,12 +685,12 @@ export function PDFEditor({
                             value={f.value ?? ""}
                             onChange={(e) => updateField(f.id, { value: e.target.value })}
                             onBlur={(e) => commitField(f.id, { value: e.target.value })}
-                            placeholder="Value"
+                            placeholder="Valeur"
                           />
                         )}
 
                         <div className="flex items-center justify-between text-xs">
-                          <Label>Required</Label>
+                          <Label>Obligatoire</Label>
                           <Switch
                             checked={!!f.required}
                             onCheckedChange={(v) => commitField(f.id, { required: v })}
@@ -702,7 +702,7 @@ export function PDFEditor({
                 ))}
                 {fields.length === 0 && (
                   <p className="px-2 py-8 text-center text-xs text-muted-foreground">
-                    No fields yet. Click "Add field" then drag on the page.
+                    Aucun champ pour le moment. Clique sur « Ajouter un champ » puis trace une zone sur la page.
                   </p>
                 )}
               </div>
@@ -710,16 +710,16 @@ export function PDFEditor({
 
             {/* Legend */}
             <div className="space-y-1.5 rounded-lg border bg-muted/30 p-2 text-[10px]">
-              <p className="font-semibold uppercase text-muted-foreground">Legend</p>
-              <Legend color="rgb(34,197,94)" label="Auto-filled (high confidence)" />
-              <Legend color="hsl(212 100% 45%)" label="Manually filled" />
-              <Legend color="rgb(255,165,0)" dashed label="Waiting for input" />
-              <Legend color="rgb(168,85,247)" label="Signature zone" />
+              <p className="font-semibold uppercase text-muted-foreground">Légende</p>
+              <Legend color="rgb(34,197,94)" label="Rempli auto (haute confiance)" />
+              <Legend color="hsl(212 100% 45%)" label="Rempli manuellement" />
+              <Legend color="rgb(255,165,0)" dashed label="En attente de saisie" />
+              <Legend color="rgb(168,85,247)" label="Zone de signature" />
             </div>
 
             {selectedField && (
               <p className="text-[10px] text-muted-foreground">
-                Drag to move • Drag corner to resize • Delete key to remove
+                Glisse pour déplacer • Glisse le coin pour redimensionner • Touche Suppr pour retirer
               </p>
             )}
           </CardContent>

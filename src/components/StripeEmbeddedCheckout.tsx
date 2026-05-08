@@ -15,7 +15,7 @@ export function StripeEmbeddedCheckout({ priceId, quantity, customerEmail, userI
     const { data, error } = await supabase.functions.invoke("create-checkout", {
       body: { priceId, quantity, customerEmail, userId, returnUrl, environment: getStripeEnvironment() },
     });
-    if (error || !data?.clientSecret) throw new Error(error?.message || "Failed to create checkout session");
+    if (error || !data?.clientSecret) throw new Error(error?.message || "Échec de la création de la session de paiement");
     return data.clientSecret;
   };
 

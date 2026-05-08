@@ -13,13 +13,13 @@ import { supabase } from "@/integrations/supabase/client";
 import { getStripeEnvironment } from "@/lib/stripe";
 
 const STATUS_LABEL: Record<string, { label: string; variant: "default" | "secondary" | "outline" | "destructive" }> = {
-  active: { label: "Active", variant: "default" },
-  trialing: { label: "Trial", variant: "default" },
-  past_due: { label: "Payment due", variant: "destructive" },
-  canceled: { label: "Canceled", variant: "outline" },
-  incomplete: { label: "Incomplete", variant: "secondary" },
-  unpaid: { label: "Unpaid", variant: "destructive" },
-  paused: { label: "Paused", variant: "secondary" },
+  active: { label: "Actif", variant: "default" },
+  trialing: { label: "Essai", variant: "default" },
+  past_due: { label: "Paiement en attente", variant: "destructive" },
+  canceled: { label: "Annulé", variant: "outline" },
+  incomplete: { label: "Incomplet", variant: "secondary" },
+  unpaid: { label: "Impayé", variant: "destructive" },
+  paused: { label: "En pause", variant: "secondary" },
 };
 
 export function SubscriptionCard() {
@@ -38,7 +38,7 @@ export function SubscriptionCard() {
     });
     setPortalLoading(false);
     if (error || !data?.url) {
-      toast.error(error?.message || "Could not open billing portal");
+      toast.error(error?.message || "Impossible d'ouvrir le portail de facturation");
       return;
     }
     window.open(data.url, "_blank", "noopener");
@@ -67,10 +67,10 @@ export function SubscriptionCard() {
           <div className="flex items-start justify-between gap-3">
             <div>
               <h3 className="text-base font-semibold flex items-center gap-2">
-                <CreditCard className="h-4 w-4" /> Subscription
+                <CreditCard className="h-4 w-4" /> Abonnement
               </h3>
               <p className="text-sm text-muted-foreground">
-                Manage your plan, payment method, and invoices.
+                Gère ton plan, ton moyen de paiement et tes factures.
               </p>
             </div>
             {status && <Badge variant={status.variant}>{status.label}</Badge>}
@@ -78,7 +78,7 @@ export function SubscriptionCard() {
 
           {loading ? (
             <div className="flex items-center text-sm text-muted-foreground">
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Loading…
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Chargement…
             </div>
           ) : subscription ? (
             <div className="space-y-3">
@@ -91,31 +91,31 @@ export function SubscriptionCard() {
                   <div className="mt-1 flex justify-between">
                     <span className="text-muted-foreground">
                       {subscription.cancel_at_period_end || subscription.status === "canceled"
-                        ? "Access until"
-                        : "Renews on"}
+                        ? "Accès jusqu'au"
+                        : "Renouvellement le"}
                     </span>
-                    <span className="font-medium">{periodEnd.toLocaleDateString()}</span>
+                    <span className="font-medium">{periodEnd.toLocaleDateString("fr-FR")}</span>
                   </div>
                 )}
               </div>
 
               {subscription.cancel_at_period_end && (
                 <div className="rounded-md border border-orange-300 bg-orange-50 p-3 text-sm text-orange-900 dark:bg-orange-950/30 dark:text-orange-200">
-                  Your subscription is scheduled to end on {periodEnd?.toLocaleDateString()}. You can renew it from the billing portal.
+                  Ton abonnement prendra fin le {periodEnd?.toLocaleDateString("fr-FR")}. Tu peux le renouveler depuis le portail de facturation.
                 </div>
               )}
 
               <div className="flex flex-wrap gap-2">
                 <Button onClick={openPortal} disabled={portalLoading}>
                   {portalLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ExternalLink className="mr-2 h-4 w-4" />}
-                  {subscription.cancel_at_period_end ? "Renew subscription" : "Manage subscription"}
+                  {subscription.cancel_at_period_end ? "Renouveler l'abonnement" : "Gérer l'abonnement"}
                 </Button>
                 <Button variant="outline" onClick={openPortal} disabled={portalLoading}>
-                  <Receipt className="mr-2 h-4 w-4" /> Invoice history
+                  <Receipt className="mr-2 h-4 w-4" /> Historique des factures
                 </Button>
                 {!isActive && (
                   <Button variant="secondary" onClick={startCheckout}>
-                    <Sparkles className="mr-2 h-4 w-4" /> Subscribe again
+                    <Sparkles className="mr-2 h-4 w-4" /> Se réabonner
                   </Button>
                 )}
               </div>
@@ -123,10 +123,10 @@ export function SubscriptionCard() {
           ) : (
             <div className="space-y-3">
               <p className="text-sm text-muted-foreground">
-                You are on the Free plan. Upgrade to Pro for 29€/month — 200 documents/month, unlimited RAG sources and all connectors.
+                Tu es sur le plan Gratuit. Passe au Pro pour 29€/mois — 200 documents/mois, sources RAG illimitées et tous les connecteurs.
               </p>
               <Button onClick={startCheckout}>
-                <Sparkles className="mr-2 h-4 w-4" /> Upgrade to Pro
+                <Sparkles className="mr-2 h-4 w-4" /> Passer au Pro
               </Button>
             </div>
           )}
