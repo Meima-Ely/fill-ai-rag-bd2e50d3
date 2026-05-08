@@ -77,7 +77,7 @@ Deno.serve(async (req) => {
     .maybeSingle()
 
   if (lookupError || !tokenRecord) {
-    return jsonResponse({ error: 'Invalid or expired token' }, 404)
+    return jsonResponse({ error: 'Jeton invalide ou expiré' }, 404)
   }
 
   if (tokenRecord.used_at) {

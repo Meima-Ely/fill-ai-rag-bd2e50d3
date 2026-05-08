@@ -186,7 +186,7 @@ Deno.serve(async (req) => {
       template_name: templateName,
       recipient_email: effectiveRecipient,
       status: 'failed',
-      error_message: 'Failed to look up unsubscribe token',
+      error_message: 'Échec de la recherche du jeton de désabonnement',
     })
     return new Response(
       JSON.stringify({ error: "Échec de la préparation de l'e-mail" }),
@@ -211,7 +211,7 @@ Deno.serve(async (req) => {
       )
 
     if (tokenError) {
-      console.error('Failed to create unsubscribe token', {
+      console.error('Échec de la création du jeton de désabonnement', {
         error: tokenError,
       })
       await supabase.from('email_send_log').insert({
@@ -219,7 +219,7 @@ Deno.serve(async (req) => {
         template_name: templateName,
         recipient_email: effectiveRecipient,
         status: 'failed',
-        error_message: 'Failed to create unsubscribe token',
+        error_message: 'Échec de la création du jeton de désabonnement',
       })
       return new Response(
         JSON.stringify({ error: "Échec de la préparation de l'e-mail" }),
@@ -248,7 +248,7 @@ Deno.serve(async (req) => {
         template_name: templateName,
         recipient_email: effectiveRecipient,
         status: 'failed',
-        error_message: 'Failed to confirm unsubscribe token storage',
+        error_message: 'Échec de la confirmation du stockage du jeton de désabonnement',
       })
       return new Response(
         JSON.stringify({ error: "Échec de la préparation de l'e-mail" }),
