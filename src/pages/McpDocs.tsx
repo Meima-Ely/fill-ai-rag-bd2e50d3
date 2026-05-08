@@ -8,12 +8,12 @@ import { Card, CardContent } from "@/components/ui/card";
 const ENDPOINT = "https://fohulvlhlsqbszmyczit.supabase.co/functions/v1/mcp";
 
 const TOOLS = [
-  { name: "list_documents", desc: "List the user's documents." },
-  { name: "analyze_document", desc: "Detect fillable fields in a PDF/Word document." },
-  { name: "fill_document", desc: "Auto-fill a document using profile + RAG memory." },
-  { name: "search_rag", desc: "Search RAG knowledge base." },
-  { name: "create_signature_request", desc: "Send an e-signature request." },
-  { name: "send_email", desc: "Send the filled document by email." },
+  { name: "list_documents", desc: "Lister tes documents." },
+  { name: "analyze_document", desc: "Détecter les champs remplissables d'un PDF/Word." },
+  { name: "fill_document", desc: "Remplir automatiquement un document avec ton profil + la mémoire RAG." },
+  { name: "search_rag", desc: "Rechercher dans la base de connaissances RAG." },
+  { name: "create_signature_request", desc: "Envoyer une demande de signature électronique." },
+  { name: "send_email", desc: "Envoyer le document rempli par e-mail." },
 ];
 
 const CONFIG_JSON = `{
@@ -27,31 +27,31 @@ const CONFIG_JSON = `{
 
 export default function McpDocs() {
   useEffect(() => {
-    document.title = "MCP Server — FillAI";
+    document.title = "Serveur MCP — FillAI";
     const meta = document.querySelector('meta[name="description"]') ?? (() => {
       const m = document.createElement("meta"); m.setAttribute("name", "description"); document.head.appendChild(m); return m;
     })();
-    meta.setAttribute("content", "Connect FillAI to Claude Desktop, Cursor, and ChatGPT through the Model Context Protocol.");
+    meta.setAttribute("content", "Connecte FillAI à Claude Desktop, Cursor et ChatGPT via le Model Context Protocol.");
   }, []);
 
-  const copy = (text: string) => { navigator.clipboard.writeText(text); toast.success("Copied"); };
+  const copy = (text: string) => { navigator.clipboard.writeText(text); toast.success("Copié"); };
 
   return (
     <div className="min-h-screen bg-background">
       <header className="border-b">
         <div className="container mx-auto flex items-center justify-between p-4">
           <Link to="/" className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
-            <ArrowLeft className="h-4 w-4" /> Back to FillAI
+            <ArrowLeft className="h-4 w-4" /> Retour à FillAI
           </Link>
-          <Link to="/workspace"><Button size="sm">Generate token</Button></Link>
+          <Link to="/workspace"><Button size="sm">Générer un jeton</Button></Link>
         </div>
       </header>
 
       <main className="container mx-auto max-w-3xl space-y-8 px-4 py-12">
         <div className="space-y-3">
-          <h1 className="text-4xl font-bold tracking-tight">MCP Server</h1>
+          <h1 className="text-4xl font-bold tracking-tight">Serveur MCP</h1>
           <p className="text-lg text-muted-foreground">
-            Connect FillAI to AI agents that speak the Model Context Protocol — Claude Desktop, Cursor, ChatGPT Agents, and more.
+            Connecte FillAI à des agents IA qui parlent le Model Context Protocol — Claude Desktop, Cursor, ChatGPT Agents et plus encore.
           </p>
         </div>
 
@@ -67,19 +67,19 @@ export default function McpDocs() {
 
         <Card>
           <CardContent className="p-6 space-y-3">
-            <h2 className="text-lg font-semibold">2. Generate a token</h2>
+            <h2 className="text-lg font-semibold">2. Générer un jeton</h2>
             <p className="text-sm text-muted-foreground">
-              Go to <Link to="/workspace" className="underline">Workspace settings → MCP Access</Link> and click "Generate token".
-              Copy the <code>fai_…</code> value (shown only once).
+              Va dans <Link to="/workspace" className="underline">Paramètres de l'espace → Accès MCP</Link> et clique sur « Générer un jeton ».
+              Copie la valeur <code>fai_…</code> (affichée une seule fois).
             </p>
           </CardContent>
         </Card>
 
         <Card>
           <CardContent className="p-6 space-y-3">
-            <h2 className="text-lg font-semibold">3. Configure your agent</h2>
+            <h2 className="text-lg font-semibold">3. Configurer ton agent</h2>
             <p className="text-sm text-muted-foreground">
-              Add this to <code>claude_desktop_config.json</code> (or your agent's MCP config), replacing <code>YOUR_FAI_TOKEN</code>.
+              Ajoute ceci à <code>claude_desktop_config.json</code> (ou à la config MCP de ton agent), en remplaçant <code>YOUR_FAI_TOKEN</code>.
             </p>
             <div className="relative">
               <pre className="overflow-x-auto rounded-md bg-muted p-4 text-xs font-mono">{CONFIG_JSON}</pre>
@@ -92,7 +92,7 @@ export default function McpDocs() {
 
         <Card>
           <CardContent className="p-6 space-y-3">
-            <h2 className="text-lg font-semibold">Available tools</h2>
+            <h2 className="text-lg font-semibold">Outils disponibles</h2>
             <ul className="space-y-2 text-sm">
               {TOOLS.map((t) => (
                 <li key={t.name} className="flex gap-3">
@@ -105,7 +105,7 @@ export default function McpDocs() {
         </Card>
 
         <p className="text-center text-sm text-muted-foreground">
-          Spec compliant with MCP Streamable HTTP. Need help? <a href="mailto:support@braindcode.com" className="underline">Contact us</a>.
+          Conforme au MCP Streamable HTTP. Besoin d'aide ? <a href="mailto:support@braindcode.com" className="underline">Contacte-nous</a>.
         </p>
       </main>
     </div>
