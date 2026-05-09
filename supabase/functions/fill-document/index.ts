@@ -531,6 +531,23 @@ serve(async (req) => {
       .update({ status: "filled", fields_filled: filled })
       .eq("id", document_id);
 
+    // Persist per-field values back to document_fields.value so the UI and
+    // subsequent calls can see what was filled.
+    try {
+      const updates: Array<{ id: string; value: string }> = [];
+      for (const f of fields ?? []) {
+        const v = field_values[f.id]
+          ?? (f.acro_field_name ? field_values[f.acro_field_name] : undefined)
+          ?? field_values[f.field_name];
+        if (v != null && v !== "") updates.push({ id: f.id, value: String(v) });
+      }
+      for (const u of updates) {
+        await supabase.from("document_fields").update({ value: u.value }).eq("id", u.id);
+      }
+    } catch (e) {
+      console.warn("[fill-document] persist values failed:", (e as Error).message);
+    }
+
     await logAudit(req, {
       user_id: userId,
       action: "fill_document",
