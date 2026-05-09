@@ -1,6 +1,6 @@
 // Generate a fillable PDF template from a natural-language prompt using Lovable AI.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
-import { PDFDocument, StandardFonts, rgb } from "npm:pdf-lib@1.17.1";
+import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFImage, type PDFPage } from "npm:pdf-lib@1.17.1";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -95,7 +95,64 @@ interface TemplateData {
   fields: Array<{ label: string; type: "text" | "date" | "signature"; placeholder?: string }>;
 }
 
-async function renderPdf(tpl: TemplateData) {
+interface BrandConfig {
+  logo_url?: string;
+  primary_color?: string;
+  company_name?: string;
+  address?: string;
+  phone?: string;
+  website?: string;
+  siret?: string;
+  legal_mentions?: string;
+}
+
+function hexToRgb(hex?: string) {
+  const fallback = rgb(0.04, 0.44, 0.91);
+  if (!hex) return fallback;
+  const m = hex.replace("#", "").match(/^([0-9a-f]{6})$/i);
+  if (!m) return fallback;
+  const n = parseInt(m[1], 16);
+  return rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255);
+}
+
+async function fetchLogoBytes(
+  supabase: ReturnType<typeof createClient>,
+  url: string,
+): Promise<{ bytes: Uint8Array; mime: string } | null> {
+  try {
+    // Try Supabase storage first if URL points to brand-assets
+    const m = url.match(/\/storage\/v1\/object\/(?:public|sign)\/brand-assets\/([^?#]+)/);
+    if (m) {
+      const path = decodeURIComponent(m[1]);
+      const { data, error } = await supabase.storage.from("brand-assets").download(path);
+      if (!error && data) {
+        const ab = await data.arrayBuffer();
+        const mime = data.type || (path.endsWith(".png") ? "image/png" : "image/jpeg");
+        return { bytes: new Uint8Array(ab), mime };
+      }
+    }
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const mime = res.headers.get("content-type") || (url.endsWith(".png") ? "image/png" : "image/jpeg");
+    const ab = await res.arrayBuffer();
+    return { bytes: new Uint8Array(ab), mime };
+  } catch (e) {
+    console.warn("[generate-template] logo fetch failed:", (e as Error).message);
+    return null;
+  }
+}
+
+async function embedLogo(pdf: PDFDocument, logo: { bytes: Uint8Array; mime: string }): Promise<PDFImage | null> {
+  try {
+    if (logo.mime.includes("png")) return await pdf.embedPng(logo.bytes);
+    return await pdf.embedJpg(logo.bytes);
+  } catch (e) {
+    console.warn("[generate-template] logo embed failed:", (e as Error).message);
+    return null;
+  }
+}
+
+async function renderPdf(tpl: TemplateData, brand: BrandConfig, supabase: ReturnType<typeof createClient>) {
   const pdf = await PDFDocument.create();
   const font = await pdf.embedFont(StandardFonts.Helvetica);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
@@ -103,19 +160,127 @@ async function renderPdf(tpl: TemplateData) {
 
   const PAGE_W = 612, PAGE_H = 792;
   const MARGIN = 56;
+  const HEADER_H = 70;
+  const FOOTER_H = 56;
+  const BODY_TOP = PAGE_H - HEADER_H - 28;
+  const BODY_BOTTOM = FOOTER_H + 16;
   const MAX_W = PAGE_W - MARGIN * 2;
 
-  let page = pdf.addPage([PAGE_W, PAGE_H]);
-  let y = PAGE_H - MARGIN;
+  const primary = hexToRgb(brand.primary_color);
+  const white = rgb(1, 1, 1);
+  const dark = rgb(0.15, 0.15, 0.15);
+  const gray = rgb(0.45, 0.45, 0.5);
+  const lightGray = rgb(0.65, 0.65, 0.7);
 
-  const newPageIfNeeded = (need: number) => {
-    if (y - need < MARGIN) {
-      page = pdf.addPage([PAGE_W, PAGE_H]);
-      y = PAGE_H - MARGIN;
+  // Embed logo once (if any)
+  let logoImg: PDFImage | null = null;
+  let logoDims: { w: number; h: number } | null = null;
+  if (brand.logo_url) {
+    const logo = await fetchLogoBytes(supabase, brand.logo_url);
+    if (logo) {
+      logoImg = await embedLogo(pdf, logo);
+      if (logoImg) {
+        const maxH = 40;
+        const scale = maxH / logoImg.height;
+        logoDims = { w: logoImg.width * scale, h: maxH };
+      }
+    }
+  }
+
+  const truncate = (text: string, fnt: PDFFont, size: number, maxW: number) => {
+    if (fnt.widthOfTextAtSize(text, size) <= maxW) return text;
+    let lo = 0, hi = text.length;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (fnt.widthOfTextAtSize(text.slice(0, mid) + "…", size) <= maxW) lo = mid;
+      else hi = mid - 1;
+    }
+    return text.slice(0, lo) + "…";
+  };
+
+  const drawChrome = (page: PDFPage) => {
+    // Header band
+    page.drawRectangle({ x: 0, y: PAGE_H - HEADER_H, width: PAGE_W, height: HEADER_H, color: primary });
+
+    let textX = MARGIN;
+    if (logoImg && logoDims) {
+      page.drawImage(logoImg, {
+        x: MARGIN,
+        y: PAGE_H - HEADER_H / 2 - logoDims.h / 2,
+        width: logoDims.w,
+        height: logoDims.h,
+      });
+      textX = MARGIN + logoDims.w + 14;
+    }
+
+    const company = brand.company_name || "";
+    const addressLine = brand.address || "";
+    const availTextW = PAGE_W - textX - MARGIN;
+    if (company) {
+      page.drawText(truncate(company, bold, 14, availTextW), {
+        x: textX,
+        y: PAGE_H - HEADER_H / 2 + (addressLine ? 4 : -5),
+        size: 14,
+        font: bold,
+        color: white,
+      });
+    }
+    if (addressLine) {
+      page.drawText(truncate(addressLine, font, 9, availTextW), {
+        x: textX,
+        y: PAGE_H - HEADER_H / 2 - 11,
+        size: 9,
+        font,
+        color: rgb(1, 1, 1),
+        opacity: 0.85,
+      });
+    }
+
+    // Footer
+    page.drawRectangle({
+      x: MARGIN,
+      y: FOOTER_H + 6,
+      width: MAX_W,
+      height: 0.5,
+      color: primary,
+    });
+
+    const line1Parts = [brand.company_name, brand.address].filter(Boolean);
+    const line2Parts = [
+      brand.phone,
+      brand.website,
+      brand.siret ? `SIRET ${brand.siret}` : null,
+    ].filter(Boolean);
+    if (line1Parts.length) {
+      page.drawText(truncate(line1Parts.join(" • "), font, 9, MAX_W - 80), {
+        x: MARGIN, y: FOOTER_H - 8, size: 9, font, color: gray,
+      });
+    }
+    if (line2Parts.length) {
+      page.drawText(truncate(line2Parts.join(" • "), font, 9, MAX_W), {
+        x: MARGIN, y: FOOTER_H - 21, size: 9, font, color: gray,
+      });
+    }
+    if (brand.legal_mentions) {
+      page.drawText(truncate(brand.legal_mentions, font, 8, MAX_W), {
+        x: MARGIN, y: FOOTER_H - 33, size: 8, font, color: lightGray,
+      });
     }
   };
 
-  const wrap = (text: string, fnt: any, size: number, maxW: number) => {
+  let page = pdf.addPage([PAGE_W, PAGE_H]);
+  drawChrome(page);
+  let y = BODY_TOP;
+
+  const newPageIfNeeded = (need: number) => {
+    if (y - need < BODY_BOTTOM) {
+      page = pdf.addPage([PAGE_W, PAGE_H]);
+      drawChrome(page);
+      y = BODY_TOP;
+    }
+  };
+
+  const wrap = (text: string, fnt: PDFFont, size: number, maxW: number) => {
     const lines: string[] = [];
     for (const para of text.split(/\n+/)) {
       const words = para.split(/\s+/);
@@ -136,18 +301,20 @@ async function renderPdf(tpl: TemplateData) {
 
   // Title
   newPageIfNeeded(40);
-  page.drawText(tpl.title, { x: MARGIN, y, size: 22, font: bold, color: rgb(0, 0, 0) });
-  y -= 36;
+  page.drawText(tpl.title, { x: MARGIN, y, size: 22, font: bold, color: primary });
+  y -= 12;
+  page.drawRectangle({ x: MARGIN, y, width: 60, height: 2, color: primary });
+  y -= 24;
 
   // Sections
   for (const s of tpl.sections) {
     newPageIfNeeded(28);
-    page.drawText(s.heading, { x: MARGIN, y, size: 13, font: bold, color: rgb(0.1, 0.1, 0.1) });
+    page.drawText(s.heading, { x: MARGIN, y, size: 13, font: bold, color: primary });
     y -= 18;
     const lines = wrap(s.body, font, 11, MAX_W);
     for (const line of lines) {
       newPageIfNeeded(16);
-      page.drawText(line, { x: MARGIN, y, size: 11, font, color: rgb(0.15, 0.15, 0.15) });
+      page.drawText(line, { x: MARGIN, y, size: 11, font, color: dark });
       y -= 15;
     }
     y -= 10;
@@ -156,7 +323,7 @@ async function renderPdf(tpl: TemplateData) {
   // Fields section
   y -= 10;
   newPageIfNeeded(40);
-  page.drawText("To be completed", { x: MARGIN, y, size: 14, font: bold, color: rgb(0, 0, 0) });
+  page.drawText("À compléter", { x: MARGIN, y, size: 14, font: bold, color: primary });
   y -= 24;
 
   const fieldMeta: Array<{ name: string; label: string; type: string }> = [];
@@ -165,7 +332,7 @@ async function renderPdf(tpl: TemplateData) {
     const fieldH = f.type === "signature" ? 50 : 28;
     newPageIfNeeded(fieldH + 22);
     page.drawText(f.label + (f.type === "date" ? " (date)" : f.type === "signature" ? " (signature)" : ""), {
-      x: MARGIN, y, size: 10, font: bold, color: rgb(0.3, 0.3, 0.3),
+      x: MARGIN, y, size: 10, font: bold, color: primary,
     });
     y -= 14;
     const name = `field_${i}`;
@@ -184,6 +351,21 @@ async function renderPdf(tpl: TemplateData) {
     }
     fieldMeta.push({ name, label: f.label, type: f.type });
     y -= fieldH + 12;
+  });
+
+  // Page numbers (after all pages exist)
+  const pages = pdf.getPages();
+  const total = pages.length;
+  pages.forEach((p, idx) => {
+    const label = `Page ${idx + 1} / ${total}`;
+    const w = font.widthOfTextAtSize(label, 9);
+    p.drawText(label, {
+      x: PAGE_W - MARGIN - w,
+      y: FOOTER_H - 8,
+      size: 9,
+      font,
+      color: gray,
+    });
   });
 
   const bytes = await pdf.save();
@@ -222,6 +404,14 @@ Deno.serve(async (req) => {
       return json({ error: "Quota de documents atteint pour ce mois", quota }, 402);
     }
 
+    // Load brand config (best-effort)
+    const { data: ws } = await supabase
+      .from("workspaces")
+      .select("brand_config")
+      .eq("user_id", userId)
+      .maybeSingle();
+    const brand = ((ws?.brand_config as BrandConfig) ?? {}) as BrandConfig;
+
     let tpl: TemplateData;
     try {
       tpl = await generateTemplate(template_type, prompt, details);
@@ -248,7 +438,7 @@ Deno.serve(async (req) => {
     tpl.fields.push({ label: "Signature Stagiaire", type: "signature" });
     tpl.fields.push({ label: "Cachet Entreprise", type: "signature" });
 
-    const { bytes, fieldMeta } = await renderPdf(tpl);
+    const { bytes, fieldMeta } = await renderPdf(tpl, brand, supabase);
     console.log("[generate-template] final fields:", fieldMeta.map((f) => `${f.name}=${f.label}(${f.type})`).join(", "));
 
     const documentId = crypto.randomUUID();
