@@ -41,7 +41,7 @@ async function sendConfirmation(to: string, name: string, docName: string, signe
     },
     body: JSON.stringify({
       from: "FillAI <noreply@startupforge.fr>",
-      to: [to], subject: `Signature confirmed: ${docName}`, html,
+      to: [to], subject: `Signature confirmée : ${docName}`, html,
     }),
   });
 }
