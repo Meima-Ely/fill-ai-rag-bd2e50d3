@@ -333,6 +333,7 @@ export default function Rag() {
       "first_name", "last_name", "email", "phone",
       "address", "city", "postal_code", "country",
       "company", "job_title", "siret", "tva_number", "iban",
+      "company_legal_rep", "company_address", "company_email", "company_phone", "company_website",
     ];
     const now = new Date().toISOString();
     const stamps = { ...(profile.field_updated_at ?? {}) };
