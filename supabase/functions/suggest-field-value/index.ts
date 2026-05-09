@@ -106,7 +106,7 @@ serve(async (req) => {
     const { data: profile } = await supabase
       .from("user_profiles")
       .select(
-        "first_name,last_name,email,phone,address,city,postal_code,country,company,job_title,siret,tva_number,iban,custom_fields"
+        "first_name,last_name,email,phone,address,city,postal_code,country,company,job_title,siret,tva_number,iban,company_legal_rep,company_address,company_email,company_phone,company_website,custom_fields"
       )
       .eq("user_id", userData.user.id)
       .maybeSingle();
