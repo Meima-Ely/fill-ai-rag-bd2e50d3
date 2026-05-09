@@ -537,10 +537,10 @@ export default function Rag() {
         </Card>
       </section>
 
-      {/* Section 3 — Profile */}
+      {/* Section 3 — Profil personnel */}
       <section className="space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold">Profil utilisateur</h2>
+          <h2 className="text-lg font-semibold">Profil personnel</h2>
           <Button variant="outline" onClick={handleEnrich} disabled={enriching}>
             {enriching ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />}
             Détecter depuis les documents
@@ -549,7 +549,7 @@ export default function Rag() {
 
         <Card>
           <CardContent className="space-y-6 pt-6">
-            {PROFILE_GROUPS.map((group) => (
+            {PERSONAL_GROUPS.map((group) => (
               <div key={group.label} className="space-y-3">
                 <h3 className="text-sm font-semibold text-muted-foreground">{group.label}</h3>
                 <div className="grid gap-3 md:grid-cols-2">
@@ -573,7 +573,51 @@ export default function Rag() {
                 </div>
               </div>
             ))}
+          </CardContent>
+        </Card>
+      </section>
 
+      {/* Section 3b — Profil entreprise */}
+      <section className="space-y-3">
+        <h2 className="text-lg font-semibold">Profil entreprise</h2>
+        <p className="text-sm text-muted-foreground">
+          Utilisé pour pré-remplir les champs liés à l'entreprise (ex. nom de société, SIRET, adresse pro).
+        </p>
+        <Card>
+          <CardContent className="space-y-6 pt-6">
+            {COMPANY_GROUPS.map((group) => (
+              <div key={group.label} className="space-y-3">
+                <div className="grid gap-3 md:grid-cols-2">
+                  {group.fields.map((f) => {
+                    const stamp = profile?.field_updated_at?.[f.key as string];
+                    return (
+                      <div key={f.key as string} className="space-y-1">
+                        <Label>{f.label}</Label>
+                        <Input
+                          value={(profile?.[f.key] as string) ?? ""}
+                          onChange={(e) => setProfile((p) => p ? { ...p, [f.key]: e.target.value } : p)}
+                        />
+                        {stamp && (
+                          <p className="text-[10px] text-muted-foreground">
+                            mis à jour {formatDistanceToNow(new Date(stamp), { addSuffix: true, locale: fr })}
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      </section>
+
+      {/* Section 3c — Champs personnalisés */}
+      <section className="space-y-3">
+        <h2 className="text-lg font-semibold">Champs personnalisés</h2>
+        <Card>
+          <CardContent className="space-y-6 pt-6">
+            {/* moved below */}
             <div className="space-y-3">
               <h3 className="text-sm font-semibold text-muted-foreground">Champs personnalisés</h3>
               <div className="space-y-2">
