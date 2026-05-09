@@ -1,9 +1,21 @@
 import { useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
-import { Loader2, CheckCircle2, AlertCircle, FileText, Pen, Download, ArrowLeft, ArrowRight } from "lucide-react";
+import {
+  Loader2,
+  CheckCircle2,
+  AlertCircle,
+  FileText,
+  Pen,
+  Download,
+  ArrowLeft,
+  ArrowRight,
+  Lock,
+  Check,
+  ExternalLink,
+  ShieldCheck,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -11,6 +23,7 @@ import { Label } from "@/components/ui/label";
 import { SignaturePad } from "@/components/SignaturePad";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { cn } from "@/lib/utils";
 
 interface SigField {
   id: string;
@@ -24,8 +37,12 @@ interface SigField {
 
 interface SigData {
   request: {
-    id: string; signer_name: string; signer_email: string;
-    status: string; message: string | null; expires_at: string;
+    id: string;
+    signer_name: string;
+    signer_email: string;
+    status: string;
+    message: string | null;
+    expires_at: string;
     signature_data: string | null;
     signed_pdf_url?: string | null;
   };
@@ -67,7 +84,6 @@ export default function Sign() {
         if (fields.length > 0 && j.request.status !== "signed") setStep("fill");
         else setStep("sign");
 
-        // Try to load saved signature for authenticated visitor
         const { data: u } = await supabase.auth.getUser();
         if (u.user && j.request.status !== "signed") {
           setAuthedUserId(u.user.id);
@@ -93,6 +109,10 @@ export default function Sign() {
   }, [token]);
 
   const fields = data?.fields ?? [];
+  const filledCount = useMemo(
+    () => fields.filter((f) => (fieldValues[f.id] ?? "").trim()).length,
+    [fields, fieldValues],
+  );
   const missingRequired = useMemo(
     () => fields.filter((f) => f.required && !(fieldValues[f.id] ?? "").trim()),
     [fields, fieldValues],
@@ -108,7 +128,7 @@ export default function Sign() {
       if (error) throw error;
       if (resp?.signed_pdf_url) setSignedPdfUrl(resp.signed_pdf_url);
       toast.success("Signature envoyée");
-      setData((d) => d ? { ...d, request: { ...d.request, status: "signed" } } : d);
+      setData((d) => (d ? { ...d, request: { ...d.request, status: "signed" } } : d));
     } catch (e) {
       toast.error(e instanceof Error ? e.message : String(e));
     } finally {
@@ -141,6 +161,7 @@ export default function Sign() {
   const isSigned = request.status === "signed";
   const isExpired = request.status === "expired";
   const hasFields = fields.length > 0;
+  const fileExt = doc.name.split(".").pop()?.toUpperCase() ?? "FILE";
 
   const renderFieldInput = (f: SigField) => {
     const val = fieldValues[f.id] ?? "";
@@ -149,132 +170,255 @@ export default function Sign() {
     if (type === "checkbox") {
       const checked = val === "true" || val === "1" || val === "yes";
       return (
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2.5 rounded-lg border border-border/60 bg-card/40 p-3 transition-colors hover:border-border">
           <Checkbox
             id={f.id}
             checked={checked}
             onCheckedChange={(c) => set(c ? "true" : "false")}
           />
-          <Label htmlFor={f.id} className="text-sm font-normal">
-            {f.field_name}{f.required && <span className="text-destructive"> *</span>}
+          <Label htmlFor={f.id} className="cursor-pointer text-sm font-normal">
+            {f.field_name}
+            {f.required && <span className="ml-0.5 text-destructive">*</span>}
           </Label>
         </div>
       );
     }
     if (type === "textarea" || (val && val.length > 80)) {
       return (
-        <div className="space-y-1">
-          <Label htmlFor={f.id} className="text-xs">
-            {f.field_name}{f.required && <span className="text-destructive"> *</span>}
+        <div className="rounded-lg border border-border/60 bg-card/40 p-3 transition-colors focus-within:border-primary/60">
+          <Label
+            htmlFor={f.id}
+            className="mb-1.5 block text-[11px] font-medium uppercase tracking-wider text-muted-foreground"
+          >
+            {f.field_name}
+            {f.required && <span className="ml-0.5 text-destructive">*</span>}
           </Label>
-          <Textarea id={f.id} value={val} onChange={(e) => set(e.target.value)} rows={3} />
+          <Textarea
+            id={f.id}
+            value={val}
+            onChange={(e) => set(e.target.value)}
+            rows={3}
+            className="resize-none border-0 bg-transparent p-0 text-sm shadow-none focus-visible:ring-0"
+          />
         </div>
       );
     }
     const inputType =
-      type === "email" ? "email" :
-      type === "number" ? "number" :
-      type === "date" ? "date" : "text";
+      type === "email"
+        ? "email"
+        : type === "number"
+          ? "number"
+          : type === "date"
+            ? "date"
+            : "text";
     return (
-      <div className="space-y-1">
-        <Label htmlFor={f.id} className="text-xs">
-          {f.field_name}{f.required && <span className="text-destructive"> *</span>}
+      <div className="rounded-lg border border-border/60 bg-card/40 p-3 transition-colors focus-within:border-primary/60">
+        <Label
+          htmlFor={f.id}
+          className="mb-1.5 block text-[11px] font-medium uppercase tracking-wider text-muted-foreground"
+        >
+          {f.field_name}
+          {f.required && <span className="ml-0.5 text-destructive">*</span>}
         </Label>
-        <Input id={f.id} type={inputType} value={val} onChange={(e) => set(e.target.value)} />
+        <Input
+          id={f.id}
+          type={inputType}
+          value={val}
+          onChange={(e) => set(e.target.value)}
+          className="h-8 border-0 bg-transparent p-0 text-sm shadow-none focus-visible:ring-0"
+        />
+      </div>
+    );
+  };
+
+  const StatusPill = () => {
+    const cfg = isSigned
+      ? { label: "Signé", dot: "bg-green-500", wrap: "bg-green-500/10 text-green-600 border-green-500/20" }
+      : isExpired
+        ? { label: "Expiré", dot: "bg-destructive", wrap: "bg-destructive/10 text-destructive border-destructive/20" }
+        : { label: "En attente", dot: "bg-amber-500", wrap: "bg-amber-500/10 text-amber-600 border-amber-500/20" };
+    return (
+      <span
+        className={cn(
+          "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium",
+          cfg.wrap,
+        )}
+      >
+        <span className={cn("h-1.5 w-1.5 rounded-full", cfg.dot)} />
+        {cfg.label}
+      </span>
+    );
+  };
+
+  const Stepper = () => {
+    if (!hasFields || isSigned || isExpired) return null;
+    const steps = [
+      { key: "fill", label: "Remplir" },
+      { key: "sign", label: "Signer" },
+    ] as const;
+    return (
+      <div className="flex items-center justify-center gap-2 px-2">
+        {steps.map((s, i) => {
+          const isActive = step === s.key;
+          const isDone = step === "sign" && s.key === "fill";
+          return (
+            <div key={s.key} className="flex flex-1 items-center gap-2">
+              <div className="flex flex-col items-center gap-1.5">
+                <div
+                  className={cn(
+                    "flex h-7 w-7 items-center justify-center rounded-full border text-xs font-semibold transition-colors",
+                    isDone && "border-primary bg-primary text-primary-foreground",
+                    isActive && "border-primary bg-primary text-primary-foreground shadow-sm",
+                    !isActive && !isDone && "border-border bg-background text-muted-foreground",
+                  )}
+                >
+                  {isDone ? <Check className="h-3.5 w-3.5" /> : i + 1}
+                </div>
+                <span
+                  className={cn(
+                    "text-[11px] font-medium",
+                    isActive || isDone ? "text-foreground" : "text-muted-foreground",
+                  )}
+                >
+                  {s.label}
+                </span>
+              </div>
+              {i < steps.length - 1 && (
+                <div
+                  className={cn(
+                    "mb-5 h-px flex-1 transition-colors",
+                    isDone ? "bg-primary" : "bg-border",
+                  )}
+                />
+              )}
+            </div>
+          );
+        })}
       </div>
     );
   };
 
   return (
-    <div className="min-h-screen bg-muted/30">
-      <header className="border-b bg-background">
-        <div className="mx-auto flex max-w-5xl items-center justify-between p-4">
-          <div className="flex items-center gap-2">
-            <div className="rounded-lg bg-primary px-3 py-1 text-sm font-bold text-primary-foreground">FillAI</div>
+    <div className="min-h-screen bg-gradient-to-b from-background to-muted/30">
+      <header className="sticky top-0 z-10 border-b border-border/60 bg-background/80 backdrop-blur">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4">
+          <div className="flex items-center gap-3">
+            <div className="rounded-md bg-primary px-2.5 py-1 text-xs font-bold text-primary-foreground">
+              FillAI
+            </div>
+            <div className="h-4 w-px bg-border" />
             <span className="text-sm text-muted-foreground">Signature de document</span>
           </div>
-          <Badge
-            variant={isSigned ? "default" : isExpired ? "destructive" : "secondary"}
-            className={isSigned ? "bg-green-500/15 text-green-600 hover:bg-green-500/15" : ""}
-          >
-            {isSigned ? "Signé" : isExpired ? "Expiré" : "En attente de signature"}
-          </Badge>
+          <div className="flex items-center gap-3">
+            <span className="hidden items-center gap-1.5 text-xs text-muted-foreground sm:inline-flex">
+              <ShieldCheck className="h-3.5 w-3.5" />
+              Connexion sécurisée
+            </span>
+            <StatusPill />
+          </div>
         </div>
       </header>
 
-      <main className="mx-auto grid max-w-5xl gap-4 p-4 lg:grid-cols-[1fr_360px]">
-        <Card className="overflow-hidden">
+      <main className="mx-auto grid max-w-6xl gap-6 p-4 py-6 lg:grid-cols-[1fr_400px] lg:py-8">
+        {/* Document */}
+        <Card className="overflow-hidden rounded-2xl border-border/60 shadow-sm">
+          <div className="flex items-center justify-between gap-3 border-b border-border/60 bg-muted/30 px-4 py-2.5">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+                <FileText className="h-4 w-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="truncate text-sm font-medium">{doc.name}</p>
+                <p className="text-[11px] uppercase tracking-wider text-muted-foreground">
+                  {fileExt} · Document à signer
+                </p>
+              </div>
+            </div>
+            {doc.signed_url && (
+              <a
+                href={doc.signed_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex shrink-0 items-center gap-1 rounded-md border border-border/60 bg-background px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              >
+                Ouvrir
+                <ExternalLink className="h-3 w-3" />
+              </a>
+            )}
+          </div>
           <CardContent className="p-0">
             {doc.signed_url && doc.mime_type?.includes("pdf") ? (
-              <div className="relative">
-                <iframe
-                  src={`${doc.signed_url}#view=FitH&toolbar=1`}
-                  title="Document"
-                  className="h-[60vh] w-full bg-muted md:h-[700px]"
-                  sandbox="allow-same-origin allow-scripts allow-popups allow-forms"
-                />
-                <a
-                  href={doc.signed_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="absolute right-3 top-3 rounded-md bg-background/90 px-3 py-1 text-xs font-medium shadow hover:bg-background"
-                >
-                  Ouvrir dans un nouvel onglet ↗
-                </a>
-              </div>
+              <iframe
+                src={`${doc.signed_url}#view=FitH&toolbar=1`}
+                title="Document"
+                className="h-[60vh] w-full bg-muted md:h-[760px]"
+                sandbox="allow-same-origin allow-scripts allow-popups allow-forms"
+              />
             ) : (
-              <div className="flex h-[400px] items-center justify-center text-sm text-muted-foreground">
+              <div className="flex h-[400px] items-center justify-center">
                 <div className="text-center">
-                  <FileText className="mx-auto mb-2 h-10 w-10" />
-                  Aperçu du document indisponible
+                  <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-muted/40">
+                    <FileText className="h-7 w-7 text-muted-foreground" />
+                  </div>
+                  <p className="text-sm text-muted-foreground">Aperçu du document indisponible</p>
                 </div>
               </div>
             )}
           </CardContent>
         </Card>
 
+        {/* Right panel */}
         <div className="space-y-4">
-          <Card>
-            <CardContent className="space-y-4 p-5">
-              <div>
-                <p className="text-xs uppercase text-muted-foreground">Document</p>
-                <p className="font-medium">{doc.name}</p>
-              </div>
-              <div>
-                <p className="text-xs uppercase text-muted-foreground">Signataire</p>
-                <p className="text-sm">{request.signer_name}</p>
-                <p className="text-xs text-muted-foreground">{request.signer_email}</p>
-              </div>
-              {request.message && (
-                <div>
-                  <p className="text-xs uppercase text-muted-foreground">Message</p>
-                  <p className="text-sm italic">"{request.message}"</p>
-                </div>
-              )}
+          <Stepper />
 
-              {!isSigned && !isExpired && hasFields && (
-                <div className="flex items-center gap-2 text-xs">
-                  <span className={`rounded-full px-2 py-0.5 ${step === "fill" ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}>
-                    1. Remplir
-                  </span>
-                  <span className="text-muted-foreground">→</span>
-                  <span className={`rounded-full px-2 py-0.5 ${step === "sign" ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}>
-                    2. Signer
-                  </span>
+          <Card className="rounded-2xl border-border/60 shadow-sm">
+            <CardContent className="space-y-5 p-6">
+              {/* Info block */}
+              <div className="space-y-3">
+                <div className="space-y-0.5">
+                  <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                    Signataire
+                  </p>
+                  <p className="text-sm font-medium">{request.signer_name}</p>
+                  <p className="text-xs text-muted-foreground">{request.signer_email}</p>
                 </div>
-              )}
+                {request.message && (
+                  <>
+                    <div className="h-px bg-border/60" />
+                    <div className="space-y-0.5">
+                      <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                        Message
+                      </p>
+                      <p className="text-sm italic text-foreground/80">"{request.message}"</p>
+                    </div>
+                  </>
+                )}
+              </div>
+
+              <div className="h-px bg-border/60" />
 
               {isSigned ? (
-                <div className="space-y-3">
-                  <div className="rounded-lg border border-green-500/30 bg-green-500/10 p-4 text-center">
-                    <CheckCircle2 className="mx-auto mb-2 h-8 w-8 text-green-500" />
-                    <p className="text-sm font-medium">Merci d'avoir signé !</p>
+                <div className="space-y-4">
+                  <div className="rounded-xl border border-green-500/20 bg-green-500/5 p-5 text-center">
+                    <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-green-500/15">
+                      <CheckCircle2 className="h-7 w-7 text-green-600" />
+                    </div>
+                    <p className="text-base font-semibold">Document signé</p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Merci, votre signature a bien été enregistrée.
+                    </p>
                     {signatureUrl && (
-                      <img src={signatureUrl} alt="Ta signature" className="mx-auto mt-3 max-h-20" />
+                      <div className="mt-4 rounded-lg border border-border/60 bg-background p-3">
+                        <img
+                          src={signatureUrl}
+                          alt="Votre signature"
+                          className="mx-auto max-h-20"
+                        />
+                      </div>
                     )}
                   </div>
                   {signedPdfUrl && (
-                    <Button asChild className="w-full">
+                    <Button asChild size="lg" className="h-12 w-full text-base font-semibold shadow-md transition-shadow hover:shadow-lg">
                       <a href={signedPdfUrl} target="_blank" rel="noopener noreferrer" download>
                         <Download className="mr-2 h-4 w-4" />
                         Télécharger le document signé
@@ -283,18 +427,31 @@ export default function Sign() {
                   )}
                 </div>
               ) : isExpired ? (
-                <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-center text-sm">
-                  Cette demande de signature a expiré.
+                <div className="rounded-xl border border-destructive/20 bg-destructive/5 p-5 text-center">
+                  <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-destructive/15">
+                    <AlertCircle className="h-7 w-7 text-destructive" />
+                  </div>
+                  <p className="text-base font-semibold">Demande expirée</p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Cette demande de signature n'est plus valable.
+                  </p>
                 </div>
               ) : step === "fill" ? (
                 <>
-                  <div className="space-y-3 max-h-[420px] overflow-y-auto pr-1">
+                  <div className="space-y-2.5 max-h-[440px] overflow-y-auto pr-1">
                     {fields.map((f) => (
                       <div key={f.id}>{renderFieldInput(f)}</div>
                     ))}
                   </div>
+                  <div className="flex items-center justify-between rounded-lg bg-muted/40 px-3 py-2 text-xs">
+                    <span className="text-muted-foreground">Progression</span>
+                    <span className="font-medium">
+                      {filledCount} / {fields.length} rempli{fields.length > 1 ? "s" : ""}
+                    </span>
+                  </div>
                   <Button
-                    className="w-full"
+                    size="lg"
+                    className="h-12 w-full text-base font-semibold shadow-md transition-shadow hover:shadow-lg"
                     onClick={() => setStep("sign")}
                     disabled={missingRequired.length > 0}
                   >
@@ -302,47 +459,65 @@ export default function Sign() {
                     <ArrowRight className="ml-2 h-4 w-4" />
                   </Button>
                   {missingRequired.length > 0 && (
-                    <p className="text-xs text-muted-foreground text-center">
-                      {missingRequired.length} champ{missingRequired.length > 1 ? "s" : ""} obligatoire{missingRequired.length > 1 ? "s" : ""} restant{missingRequired.length > 1 ? "s" : ""}
+                    <p className="text-center text-xs text-muted-foreground">
+                      {missingRequired.length} champ{missingRequired.length > 1 ? "s" : ""} obligatoire
+                      {missingRequired.length > 1 ? "s" : ""} restant
+                      {missingRequired.length > 1 ? "s" : ""}
                     </p>
                   )}
                 </>
               ) : (
                 <>
                   {hasFields && (
-                    <Button variant="ghost" size="sm" onClick={() => setStep("fill")} className="w-fit -ml-2">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setStep("fill")}
+                      className="-ml-2 w-fit text-muted-foreground hover:text-foreground"
+                    >
                       <ArrowLeft className="mr-1 h-4 w-4" />
                       Retour aux champs
                     </Button>
                   )}
-                  <div className="rounded-lg border bg-muted/30 p-3">
-                    {signatureUrl ? (
-                      <img src={signatureUrl} alt="Aperçu de la signature" className="mx-auto max-h-24" />
-                    ) : (
-                      <p className="py-4 text-center text-xs text-muted-foreground">
-                        Aucune signature pour le moment
-                      </p>
-                    )}
+                  <div>
+                    <p className="mb-2 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                      Votre signature
+                    </p>
+                    <div className="flex min-h-[120px] items-center justify-center rounded-xl border border-dashed border-border bg-muted/20 p-4">
+                      {signatureUrl ? (
+                        <img src={signatureUrl} alt="Aperçu de la signature" className="max-h-24" />
+                      ) : (
+                        <p className="text-center text-xs text-muted-foreground">
+                          Aucune signature pour le moment
+                        </p>
+                      )}
+                    </div>
                     {hasSavedSignature && signatureUrl && (
-                      <p className="mt-2 text-center text-xs text-muted-foreground">
+                      <p className="mt-2 text-center text-[11px] text-muted-foreground">
                         Signature enregistrée utilisée
                       </p>
                     )}
                   </div>
-                  <div className="flex gap-2">
-                    <Button variant="outline" className="flex-1" onClick={() => setPadOpen(true)}>
-                      <Pen className="mr-1 h-4 w-4" />
-                      {signatureUrl ? "Modifier" : "Ajouter une signature"}
-                    </Button>
-                  </div>
+                  <Button variant="outline" className="w-full" onClick={() => setPadOpen(true)}>
+                    <Pen className="mr-2 h-4 w-4" />
+                    {signatureUrl ? "Modifier la signature" : "Ajouter une signature"}
+                  </Button>
                   <Button
-                    className="w-full"
+                    size="lg"
+                    className="h-12 w-full text-base font-semibold shadow-md transition-shadow hover:shadow-lg"
                     onClick={handleSubmit}
                     disabled={!signatureUrl || submitting}
                   >
-                    {submitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                    {submitting ? (
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    ) : (
+                      <Lock className="mr-2 h-4 w-4" />
+                    )}
                     Envoyer la signature
                   </Button>
+                  <p className="text-center text-[11px] text-muted-foreground">
+                    En signant, vous acceptez la validité juridique de ce document.
+                  </p>
                 </>
               )}
             </CardContent>
@@ -355,7 +530,10 @@ export default function Sign() {
         onOpenChange={setPadOpen}
         defaultName={request.signer_name}
         saveToProfile={!!authedUserId}
-        onAdopt={(url) => { setSignatureUrl(url); setHasSavedSignature(false); }}
+        onAdopt={(url) => {
+          setSignatureUrl(url);
+          setHasSavedSignature(false);
+        }}
       />
     </div>
   );
