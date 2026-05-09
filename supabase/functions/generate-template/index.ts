@@ -373,18 +373,15 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
   try {
-    const authHeader = req.headers.get("Authorization");
-    if (!authHeader?.startsWith("Bearer ")) return json({ error: "Non autorisé" }, 401);
+    const { resolveCallerUser } = await import("../_shared/auth.ts");
+    const auth = await resolveCallerUser(req, corsHeaders);
+    if (!auth.ok) return auth.response;
+    const userId = auth.userId;
 
     const supabase = createClient(
       Deno.env.get("SUPABASE_URL")!,
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
     );
-    const { data: udata, error: uerr } = await supabase.auth.getUser(
-      authHeader.replace("Bearer ", ""),
-    );
-    if (uerr || !udata.user) return json({ error: "Jeton invalide" }, 401);
-    const userId = udata.user.id;
 
     const body = await req.json();
     const { template_type, prompt, details } = body ?? {};
