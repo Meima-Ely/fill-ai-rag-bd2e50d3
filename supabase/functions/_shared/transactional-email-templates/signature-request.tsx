@@ -4,7 +4,7 @@ import {
 } from 'npm:@react-email/components@0.0.22'
 import type { TemplateEntry } from './registry.ts'
 
-const SITE_NAME = 'FillAI'
+const SITE_NAME = 'BraindCode'
 
 interface SignatureRequestProps {
   signerName?: string
@@ -14,57 +14,79 @@ interface SignatureRequestProps {
   signUrl?: string
 }
 
+const capitalize = (name?: string) =>
+  (name ?? '')
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+    .join(' ')
+
 const SignatureRequestEmail = ({
   signerName,
   senderName,
   documentName,
   message,
   signUrl,
-}: SignatureRequestProps) => (
-  <Html lang="en" dir="ltr">
-    <Head />
-    <Preview>
-      {senderName || 'Someone'} requested your signature on {documentName || 'a document'}
-    </Preview>
-    <Body style={main}>
-      <Container style={container}>
-        <Heading style={h1}>Hi {signerName || 'there'},</Heading>
-        <Text style={text}>
-          <strong>{senderName || 'A ' + SITE_NAME + ' user'}</strong> has requested your signature on{' '}
-          <strong>{documentName || 'a document'}</strong>.
-        </Text>
-        {message ? (
-          <Section style={quote}>
-            <Text style={quoteText}>{message}</Text>
-          </Section>
-        ) : null}
-        {signUrl ? (
-          <Section style={{ textAlign: 'center', margin: '28px 0' }}>
-            <Button href={signUrl} style={button}>Review &amp; sign</Button>
-          </Section>
-        ) : null}
-        {signUrl ? (
-          <Text style={small}>
-            Or paste this link in your browser: <br />
-            <span style={{ color: '#0070e8' }}>{signUrl}</span>
+}: SignatureRequestProps) => {
+  const displayName = capitalize(signerName) || 'Madame, Monsieur'
+  const sender = senderName || `un utilisateur ${SITE_NAME}`
+  const docName = documentName || 'un document'
+  return (
+    <Html lang="fr" dir="ltr">
+      <Head />
+      <Preview>
+        {sender} vous demande de signer {docName}
+      </Preview>
+      <Body style={main}>
+        <Container style={container}>
+          <Heading style={h1}>Bonjour {displayName},</Heading>
+          <Text style={text}>
+            <strong>{sender}</strong> vous a transmis le document{' '}
+            <strong>«&nbsp;{docName}&nbsp;»</strong> pour signature électronique.
+            Merci de prendre quelques instants pour le consulter et le signer
+            en cliquant sur le bouton ci-dessous.
           </Text>
-        ) : null}
-        <Text style={footer}>— The {SITE_NAME} Team</Text>
-      </Container>
-    </Body>
-  </Html>
-)
+          {message ? (
+            <>
+              <Text style={{ ...text, marginBottom: '6px', fontWeight: 600 }}>
+                Message de l'expéditeur&nbsp;:
+              </Text>
+              <Section style={quote}>
+                <Text style={quoteText}>{message}</Text>
+              </Section>
+            </>
+          ) : null}
+          {signUrl ? (
+            <Section style={{ textAlign: 'center', margin: '28px 0' }}>
+              <Button href={signUrl} style={button}>Signer le document</Button>
+            </Section>
+          ) : null}
+          {signUrl ? (
+            <Text style={small}>
+              Ou copiez ce lien dans votre navigateur&nbsp;:<br />
+              <span style={{ color: '#0070e8' }}>{signUrl}</span>
+            </Text>
+          ) : null}
+          <Text style={footer}>
+            Cordialement,<br />
+            L'équipe {SITE_NAME}
+          </Text>
+        </Container>
+      </Body>
+    </Html>
+  )
+}
 
 export const template = {
   component: SignatureRequestEmail,
   subject: (data: Record<string, any>) =>
-    `Signature requested: ${data?.documentName || 'document'}`,
-  displayName: 'Signature request',
+    `Demande de signature : ${data?.documentName || 'document'}`,
+  displayName: 'Demande de signature',
   previewData: {
-    signerName: 'Jane Doe',
-    senderName: 'John Smith',
-    documentName: 'NDA Agreement',
-    message: 'Please review and sign at your earliest convenience.',
+    signerName: 'marie dupont',
+    senderName: 'Jean Martin',
+    documentName: 'Contrat de stage',
+    message: 'Merci de signer avant vendredi.',
     signUrl: 'https://example.com/sign/abc123',
   },
 } satisfies TemplateEntry
