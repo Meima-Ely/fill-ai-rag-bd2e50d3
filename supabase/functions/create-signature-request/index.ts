@@ -5,7 +5,7 @@ import { template as signatureRequestTemplate } from "../_shared/transactional-e
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-internal-user-id",
 };
 
 // Sender for Resend. To send from your own domain, verify it in Resend
@@ -19,28 +19,15 @@ const RESEND_GATEWAY = "https://connector-gateway.lovable.dev/resend";
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   try {
-    const authHeader = req.headers.get("Authorization");
-    if (!authHeader) {
-      return new Response(JSON.stringify({ error: "Non autorisé" }), {
-        status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
+    const { resolveCallerUser } = await import("../_shared/auth.ts");
+    const auth = await resolveCallerUser(req, corsHeaders);
+    if (!auth.ok) return auth.response;
+    const userId = auth.userId;
     const supabase = createClient(
       Deno.env.get("SUPABASE_URL")!,
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
     );
-    const userClient = createClient(
-      Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_ANON_KEY")!,
-      { global: { headers: { Authorization: authHeader } } },
-    );
-    const { data: udata } = await userClient.auth.getUser();
-    const user = udata.user;
-    if (!user) {
-      return new Response(JSON.stringify({ error: "Non autorisé" }), {
-        status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
+    const user = { id: userId } as { id: string };
 
     // Pro-only feature
     const { requirePro } = await import("../_shared/entitlements.ts");
