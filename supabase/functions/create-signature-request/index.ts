@@ -43,12 +43,40 @@ Deno.serve(async (req) => {
     }
 
     const { data: doc } = await supabase
-      .from("documents").select("id, name, user_id")
+      .from("documents").select("id, name, user_id, fields_total, fields_filled")
       .eq("id", document_id).eq("user_id", user.id).single();
     if (!doc) {
       return new Response(JSON.stringify({ error: "Document introuvable" }), {
         status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
+    }
+
+    // Best-effort: auto-fill the document before sending so the signer
+    // receives a pre-filled PDF rather than an empty form.
+    let fillWarning: string | null = null;
+    const needsFill =
+      (doc.fields_total ?? 0) > 0 && (doc.fields_filled ?? 0) < (doc.fields_total ?? 0);
+    if (needsFill) {
+      try {
+        const fillRes = await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/fill-document`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
+            "apikey": Deno.env.get("SUPABASE_ANON_KEY")!,
+            "x-internal-user-id": user.id,
+          },
+          body: JSON.stringify({ document_id }),
+        });
+        if (!fillRes.ok) {
+          const txt = await fillRes.text();
+          fillWarning = `fill-document ${fillRes.status}: ${txt.slice(0, 200)}`;
+          console.warn(`[create-signature-request] ${fillWarning}`);
+        }
+      } catch (e) {
+        fillWarning = e instanceof Error ? e.message : String(e);
+        console.warn(`[create-signature-request] fill-document failed: ${fillWarning}`);
+      }
     }
 
     const token = crypto.randomUUID().replace(/-/g, "") + crypto.randomUUID().replace(/-/g, "");
@@ -155,6 +183,7 @@ Deno.serve(async (req) => {
         email_log_id: emailLogId,
         resend_message_id: resendMessageId,
         email_warning: emailWarning,
+        fill_warning: fillWarning,
       }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" } },
     );

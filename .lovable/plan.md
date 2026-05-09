@@ -1,43 +1,38 @@
 ## Problem
 
-When `fill_document` is called from the MCP agent (n8n), the document remains at `0 fields_filled`. Two root causes:
+When the MCP agent calls `create_signature_request`, the email link points to the original, unfilled document. The signer sees an empty form and has to type values that already exist in the user's profile / RAG memory.
 
-1. **MCP wrapper sends only `{ document_id }`** to `fill-document` — no `field_values`. The current function returns `400 "document_id et field_values sont requis"` (or, if a value object is passed, fills nothing because there's nothing to map). The MCP tool description promises auto-fill from "user profile + RAG memory", but no code does that.
-2. **Filled values are never written to `document_fields.value`**. Even when the UI submits values, only the PDF artifact and the `documents.fields_filled` counter are persisted. The per-field values are lost, so any later read of `document_fields` still shows `value = NULL`.
+`fill-document` already supports auto-fill mode (called with just `{ document_id }` it derives values from `user_profiles` + `rag_chunks`, writes them to `document_fields.value`, and produces a filled PDF artifact). `create-signature-request` simply does not invoke it.
 
 ## Plan
 
-### A. Auto-fill mode in `supabase/functions/fill-document/index.ts`
+### 1. Pre-fill inside `create-signature-request/index.ts`
 
-When `field_values` is missing or empty, build it server-side before running the existing AcroForm/overlay/summary pipeline:
+Right after loading the document (and before inserting the `signature_requests` row), if the document has not been filled yet, invoke the existing `fill-document` function server-side:
 
-1. Load `document_fields` rows for the document.
-2. Load `user_profiles` row for `userId`.
-3. For each detected field, try in order:
-   - `matchProfileValue(field_name, profile)` (port the helper from `suggest-field-value/index.ts` into `_shared/auth.ts`-adjacent shared module, or inline it).
-   - Fallback: a single `rag_chunks` lookup per unresolved field — `select content from rag_chunks where user_id = $1 order by created_at desc limit 20`, then ask Lovable AI Gateway (`google/gemini-2.5-flash`) once with all unresolved field names + the chunks to extract a `{ field_name: value }` map. (One AI call total, not per field.)
-4. Merge the resulting map into `field_values` and continue with the existing fill pipeline unchanged.
-5. Relax the 400 guard: only require `document_id`; allow `field_values` to be missing.
+- Trigger condition: `doc.fields_total > 0` AND `doc.fields_filled < doc.fields_total` (covers `analyzed`, `partially filled`, etc.). Skip if `fields_total = 0` (free-form doc) or already fully filled.
+- Call: `fetch(${SUPABASE_URL}/functions/v1/fill-document, …)` with:
+  - `Authorization: Bearer ${SERVICE_ROLE_KEY}`
+  - `apikey: ${ANON_KEY}`
+  - `x-internal-user-id: ${userId}` (matches the existing service-to-service contract used by `mcp/index.ts` + `_shared/auth.ts`)
+  - body `{ document_id }` — no `field_values`, so `fill-document` runs its auto-fill path (profile match → RAG single-shot AI extraction → persist values + produce filled PDF).
+- Treat fill as best-effort: on non-2xx, log a warning and continue with the original document instead of failing the signature flow. Surface a `fill_warning` field in the response alongside the existing `email_warning`.
 
-### B. Persist values to `document_fields.value`
+### 2. Keep the rest of the flow unchanged
 
-After the fill pipeline computes the final value map (whether AcroForm match, widget overlay, or summary), upsert each `(document_id, field_name) → value` back into `document_fields.value` using the service-role client. This makes the data visible to the UI and to subsequent `analyze`/`fill` cycles.
+- The signature request, token, email rendering, and Resend send all stay as-is. Because `fill-document` overwrites the artifact at the same `documents.file_path`, the existing `/sign/<token>` page automatically serves the now-filled PDF — no UI or DB schema changes needed.
+- UI calls from the web app are unaffected: they typically pre-fill via the editor, so `fields_filled === fields_total` and the new branch is skipped. Even if it runs, it's idempotent.
 
-### C. Keep existing behaviour intact
+### 3. Verification
 
-- UI calls that already pass `field_values` keep working unchanged (auto-fill block is skipped when caller-provided map is non-empty).
-- `fields_filled` count and `status = 'filled'` update logic stays as-is.
-- MCP path already uses `resolveCallerUser` + service role, no auth change needed.
+1. Redeploy `create-signature-request`.
+2. From n8n MCP: upload → `analyze_document` → `create_signature_request` (no manual fill). Expect:
+   - `documents.fields_filled > 0`, `document_fields.value` populated.
+   - Signer email link opens a pre-filled PDF.
+3. UI regression: send a signature request from the app on a manually filled document → still works, no double-fill side effects.
 
-### Verification
+## Out of scope
 
-1. Redeploy `fill-document`.
-2. From n8n, call MCP `fill_document` with only `{ document_id }` for a document analyzed with AcroForm fields.
-3. Expect: response with `fields_filled > 0`, `documents.fields_filled` updated, and `document_fields.value` populated for matched fields.
-4. UI regression: open an existing document, fill manually, save → values still persist and the filled PDF still downloads.
-
-### Out of scope
-
-- Changing the MCP tool surface (no new arguments).
-- Re-analyzing documents.
-- Improving RAG retrieval quality beyond the single-shot extraction call.
+- Changing MCP tool surface or arguments.
+- New fill heuristics (relies entirely on `fill-document`'s existing auto-fill).
+- Re-analyzing documents that have `fields_total = 0`.
