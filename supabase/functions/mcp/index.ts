@@ -34,15 +34,13 @@ async function resolveAuth(authHeader: string | null): Promise<{ userId: string;
       .eq("token_hash", hash)
       .maybeSingle();
     if (!row || row.revoked_at) return null;
-    // Mint a short-lived session for that user via admin API
-    const { data: link, error } = await admin.auth.admin.generateLink({
-      type: "magiclink",
-      email: "noop@example.com",
-    }).catch(() => ({ data: null, error: true }));
-    // Fallback: we can't mint a JWT without service-role-signed flow; instead use service role for downstream invocations
-    // by impersonating user_id via custom header is not supported. We'll call edge functions with the service role key,
-    // and pass the user_id in the body where needed.
-    await admin.from("mcp_tokens").update({ last_used_at: new Date().toISOString() }).eq("token_hash", hash);
+    // fai_ tokens are permanent until revoked. Downstream edge functions are
+    // invoked with the service-role key + an internal user-id header so they
+    // never need a (short-lived) user JWT.
+    await admin
+      .from("mcp_tokens")
+      .update({ last_used_at: new Date().toISOString() })
+      .eq("token_hash", hash);
     return { userId: row.user_id, jwt: SUPABASE_SERVICE_ROLE_KEY };
   }
 
@@ -51,14 +49,20 @@ async function resolveAuth(authHeader: string | null): Promise<{ userId: string;
   return { userId: data.user.id, jwt: token };
 }
 
-async function invokeFn(name: string, jwt: string, body: unknown) {
+async function invokeFn(name: string, jwt: string, body: unknown, userId?: string) {
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    "Authorization": `Bearer ${jwt}`,
+    "apikey": SUPABASE_ANON_KEY,
+  };
+  // When invoking with the service-role key (MCP fai_ token path), pass the
+  // resolved user id so downstream functions can scope queries to that user.
+  if (jwt === SUPABASE_SERVICE_ROLE_KEY && userId) {
+    headers["x-internal-user-id"] = userId;
+  }
   const res = await fetch(`${SUPABASE_URL}/functions/v1/${name}`, {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "Authorization": `Bearer ${jwt}`,
-      "apikey": SUPABASE_ANON_KEY,
-    },
+    headers,
     body: JSON.stringify(body ?? {}),
   });
   const text = await res.text();
