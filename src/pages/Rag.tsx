@@ -617,9 +617,7 @@ export default function Rag() {
         <h2 className="text-lg font-semibold">Champs personnalisés</h2>
         <Card>
           <CardContent className="space-y-6 pt-6">
-            {/* moved below */}
             <div className="space-y-3">
-              <h3 className="text-sm font-semibold text-muted-foreground">Champs personnalisés</h3>
               <div className="space-y-2">
                 {Object.entries(profile?.custom_fields ?? {}).map(([k, v]) => (
                   <div key={k} className="flex items-center gap-2">
