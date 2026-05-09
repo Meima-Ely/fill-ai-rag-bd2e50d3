@@ -484,14 +484,19 @@ async function buildSignedPdf(
   await drawSignaturePlacements(pdf, placements, brandConfig, signatureDataUrl, helv, helvBold);
 
   const out = await pdf.save();
+  console.log(`[submit-signature] uploading signed PDF to ${outputPath} (${out.byteLength} bytes)`);
   const { error: upErr } = await supabase.storage
     .from("documents")
-    .upload(outputPath, out, { contentType: "application/pdf", upsert: true });
+    .upload(outputPath, out, { contentType: "application/pdf", upsert: true, cacheControl: "3600" });
   if (upErr) throw upErr;
+  console.log(`[submit-signature] upload ok: ${outputPath}`);
 
-  const { data: signed } = await supabase.storage
-    .from("documents").createSignedUrl(outputPath, 86400);
-  return signed?.signedUrl ?? null;
+  const { data: signed, error: signErr } = await supabase.storage
+    .from("documents").createSignedUrl(outputPath, 7 * 86400);
+  if (signErr || !signed?.signedUrl) {
+    throw signErr ?? new Error("Failed to create signed URL after upload");
+  }
+  return signed.signedUrl;
 }
 
 Deno.serve(async (req) => {
