@@ -57,7 +57,12 @@ function matchProfileValue(fieldName: string, profile: ProfileRow): string | nul
   if (has("siret")) return v("siret");
   if (has("vat", "tva")) return v("tva_number");
   if (has("iban")) return v("iban");
-  if (has("representant legal", "legal representative", "legal rep")) return v("company_legal_rep") ?? v("first_name") && v("last_name") ? `${v("first_name") ?? ""} ${v("last_name") ?? ""}`.trim() : null;
+  if (has("representant legal", "legal representative", "legal rep")) {
+    const rep = v("company_legal_rep");
+    if (rep) return rep;
+    const f = v("first_name"); const l = v("last_name");
+    return [f, l].filter(Boolean).join(" ") || null;
+  }
   if (has("site web", "website", "site internet") || /\burl\b/.test(n)) return v("company_website");
   if (has("raison sociale", "nom entreprise", "nom societe", "company name") || (isCompany && /\bnom\b/.test(n))) return v("company");
 
