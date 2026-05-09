@@ -107,9 +107,17 @@ Deno.serve(async (req) => {
       if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY is not configured");
       if (!RESEND_API_KEY) throw new Error("RESEND_API_KEY is not configured");
 
+      const { data: ws } = await supabase
+        .from("workspaces")
+        .select("brand_config")
+        .eq("user_id", user.id)
+        .maybeSingle();
+      const companyName =
+        (ws?.brand_config as any)?.company_name?.trim() || "BraindCode";
+
       const templateData = {
         signerName: signer_name,
-        senderName: user.email ?? "A FillAI user",
+        senderName: companyName,
         documentName: doc.name,
         message: message ?? null,
         signUrl,
