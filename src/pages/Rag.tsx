@@ -56,16 +56,23 @@ interface ProfileRow {
   siret: string | null;
   tva_number: string | null;
   iban: string | null;
+  company_legal_rep: string | null;
+  company_address: string | null;
+  company_email: string | null;
+  company_phone: string | null;
+  company_website: string | null;
   custom_fields: Record<string, string>;
   field_updated_at: Record<string, string>;
   updated_at: string;
 }
 
-const PROFILE_GROUPS: {
+type ProfileGroup = {
   label: string;
   category: string;
   fields: { key: keyof ProfileRow; label: string }[];
-}[] = [
+};
+
+const PERSONAL_GROUPS: ProfileGroup[] = [
   {
     label: "Personnel",
     category: "identity",
@@ -74,10 +81,11 @@ const PROFILE_GROUPS: {
       { key: "last_name", label: "Nom" },
       { key: "email", label: "E-mail" },
       { key: "phone", label: "Téléphone" },
+      { key: "job_title", label: "Poste" },
     ],
   },
   {
-    label: "Adresse",
+    label: "Adresse personnelle",
     category: "address",
     fields: [
       { key: "address", label: "Adresse" },
@@ -87,20 +95,27 @@ const PROFILE_GROUPS: {
     ],
   },
   {
-    label: "Professionnel",
-    category: "professional",
-    fields: [
-      { key: "company", label: "Société" },
-      { key: "job_title", label: "Poste" },
-    ],
-  },
-  {
-    label: "Financier / Légal",
+    label: "Financier",
     category: "financial",
     fields: [
-      { key: "siret", label: "SIRET" },
-      { key: "tva_number", label: "Numéro de TVA" },
       { key: "iban", label: "IBAN" },
+      { key: "tva_number", label: "Numéro de TVA" },
+    ],
+  },
+];
+
+const COMPANY_GROUPS: ProfileGroup[] = [
+  {
+    label: "Entreprise",
+    category: "company",
+    fields: [
+      { key: "company", label: "Nom entreprise" },
+      { key: "company_legal_rep", label: "Représentant légal" },
+      { key: "company_address", label: "Adresse entreprise" },
+      { key: "siret", label: "SIRET" },
+      { key: "company_email", label: "Email entreprise" },
+      { key: "company_phone", label: "Téléphone entreprise" },
+      { key: "company_website", label: "Site web" },
     ],
   },
 ];
@@ -108,9 +123,8 @@ const PROFILE_GROUPS: {
 const COVERAGE_CATEGORIES = [
   { key: "identity", label: "Identité", fields: ["first_name", "last_name", "email", "phone"] },
   { key: "address", label: "Adresse", fields: ["address", "city", "postal_code", "country"] },
-  { key: "professional", label: "Professionnel", fields: ["company", "job_title"] },
-  { key: "financial", label: "Financier", fields: ["iban"] },
-  { key: "legal", label: "Légal", fields: ["siret", "tva_number"] },
+  { key: "company", label: "Entreprise", fields: ["company", "company_legal_rep", "company_address", "siret", "company_email", "company_phone", "company_website"] },
+  { key: "financial", label: "Financier", fields: ["iban", "tva_number"] },
 ];
 
 const ACCEPTED = {
