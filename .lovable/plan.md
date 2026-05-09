@@ -1,44 +1,43 @@
-# Fix `index-rag` for PDF sources
-
 ## Problem
 
-Indexing a PDF in the Knowledge Base fails with a non-2xx response. Three concrete bugs in `supabase/functions/index-rag/index.ts`:
+When `fill_document` is called from the MCP agent (n8n), the document remains at `0 fields_filled`. Two root causes:
 
-1. **Stack overflow on PDF bytes.** `btoa(String.fromCharCode(...bytes))` spreads every byte as a function argument. For any non-trivial PDF this throws `RangeError: Maximum call stack size exceeded` before we ever reach the AI gateway.
-2. **Wrong content-type for PDFs at the AI gateway.** PDFs are sent as `image_url` with `data:application/pdf;base64,...`. Gemini's `image_url` channel expects images. PDFs must be passed as a `file` part (`{ type: "file", file: { filename, file_data: dataUrl } }`) or pre-rendered to images.
-3. **Silent failure path.** When extraction returns an empty string, the function still marks the source `ready` with `chunks_count: 0`, so the user sees "indexed" but search returns nothing. We should surface an error instead.
+1. **MCP wrapper sends only `{ document_id }`** to `fill-document` — no `field_values`. The current function returns `400 "document_id et field_values sont requis"` (or, if a value object is passed, fills nothing because there's nothing to map). The MCP tool description promises auto-fill from "user profile + RAG memory", but no code does that.
+2. **Filled values are never written to `document_fields.value`**. Even when the UI submits values, only the PDF artifact and the `documents.fields_filled` counter are persisted. The per-field values are lost, so any later read of `document_fields` still shows `value = NULL`.
 
-There is also a latent issue: very large PDFs would exceed the 2s CPU budget if we tried to OCR them inline. We keep this fix scoped to small/medium PDFs (the current product limit) and return a clear error for oversized inputs rather than introducing an external OCR service in this pass.
+## Plan
 
-## Changes (single file: `supabase/functions/index-rag/index.ts`)
+### A. Auto-fill mode in `supabase/functions/fill-document/index.ts`
 
-1. Replace the `btoa(String.fromCharCode(...bytes))` call with a chunked base64 encoder that walks the `Uint8Array` in 8 KB slices — safe for files up to the 20 MB upload cap.
-2. In `extractText`, branch on mime:
-   - `text/*`, `.txt`, `.csv`, `.json` → decode as UTF-8 (unchanged).
-   - `application/pdf` → call Lovable AI Gateway with a `file` content part:
-     ```ts
-     content: [
-       { type: "text", text: "Extract all readable text..." },
-       { type: "file", file: { filename: name, file_data: `data:application/pdf;base64,${b64}` } },
-     ]
-     ```
-     Use `google/gemini-2.5-flash`.
-   - DOCX / other office formats → return empty and let the caller surface a clear error (full DOCX support is out of scope for this fix).
-3. Guard against oversized PDFs (> ~10 MB raw) by returning a 400 with `"PDF too large to index — please upload a smaller file or split it"` before calling the gateway.
-4. Check the gateway response status: log and throw on 429 / 402 / 5xx with a message that propagates to the client (`"AI extraction failed: <status>"`).
-5. After chunking, if `chunks.length === 0`, mark the source `status = 'failed'` and return 422 with `"No text could be extracted from this document"` instead of silently succeeding.
-6. Add `console.error` around the download, extraction, and insert steps so future failures show up in `edge_function_logs`.
+When `field_values` is missing or empty, build it server-side before running the existing AcroForm/overlay/summary pipeline:
 
-## Out of scope
+1. Load `document_fields` rows for the document.
+2. Load `user_profiles` row for `userId`.
+3. For each detected field, try in order:
+   - `matchProfileValue(field_name, profile)` (port the helper from `suggest-field-value/index.ts` into `_shared/auth.ts`-adjacent shared module, or inline it).
+   - Fallback: a single `rag_chunks` lookup per unresolved field — `select content from rag_chunks where user_id = $1 order by created_at desc limit 20`, then ask Lovable AI Gateway (`google/gemini-2.5-flash`) once with all unresolved field names + the chunks to extract a `{ field_name: value }` map. (One AI call total, not per field.)
+4. Merge the resulting map into `field_values` and continue with the existing fill pipeline unchanged.
+5. Relax the 400 guard: only require `document_id`; allow `field_values` to be missing.
 
-- Switching to an external PDF service (iLovePDF etc.).
-- DOCX / XLSX extraction.
-- Re-indexing existing sources that were marked `ready` with 0 chunks (user can delete + re-upload).
+### B. Persist values to `document_fields.value`
 
-## Verification
+After the fill pipeline computes the final value map (whether AcroForm match, widget overlay, or summary), upsert each `(document_id, field_name) → value` back into `document_fields.value` using the service-role client. This makes the data visible to the UI and to subsequent `analyze`/`fill` cycles.
 
-1. Redeploy `index-rag`.
-2. From the Knowledge Base UI, upload a small text-based PDF → expect `status = ready` and `chunks_count > 0`.
-3. Upload a 15 MB PDF → expect a clean 400 with the size message, not a 500.
-4. Upload a `.txt` file → still works (regression check).
-5. Tail `edge_function_logs index-rag` to confirm no `RangeError` and that gateway non-2xx responses are logged.
+### C. Keep existing behaviour intact
+
+- UI calls that already pass `field_values` keep working unchanged (auto-fill block is skipped when caller-provided map is non-empty).
+- `fields_filled` count and `status = 'filled'` update logic stays as-is.
+- MCP path already uses `resolveCallerUser` + service role, no auth change needed.
+
+### Verification
+
+1. Redeploy `fill-document`.
+2. From n8n, call MCP `fill_document` with only `{ document_id }` for a document analyzed with AcroForm fields.
+3. Expect: response with `fields_filled > 0`, `documents.fields_filled` updated, and `document_fields.value` populated for matched fields.
+4. UI regression: open an existing document, fill manually, save → values still persist and the filled PDF still downloads.
+
+### Out of scope
+
+- Changing the MCP tool surface (no new arguments).
+- Re-analyzing documents.
+- Improving RAG retrieval quality beyond the single-shot extraction call.
