@@ -21,8 +21,151 @@ function json(body: unknown, _status = 200) {
 
 interface FillBody {
   document_id: string;
-  field_values: Record<string, string>;
+  field_values?: Record<string, string>;
   flatten?: boolean;
+}
+
+const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY") ?? "";
+
+function normalizeName(s: string): string {
+  return s
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9 ]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+type ProfileRow = Record<string, unknown> & {
+  custom_fields?: Record<string, string> | null;
+};
+
+function matchProfileValue(fieldName: string, profile: ProfileRow): string | null {
+  const n = normalizeName(fieldName);
+  const has = (...terms: string[]) => terms.some((t) => n.includes(t));
+  const v = (k: string) => {
+    const x = profile?.[k];
+    return typeof x === "string" && x.trim() ? x.trim() : null;
+  };
+  const cf = (profile?.custom_fields ?? {}) as Record<string, string>;
+  for (const [k, val] of Object.entries(cf)) {
+    if (val && normalizeName(k) === n) return String(val);
+  }
+  if (has("given name", "first name", "firstname", "prenom")) return v("first_name");
+  if (has("family name", "last name", "surname", "lastname") || /\bnom\b/.test(n)) return v("last_name");
+  if (has("full name") || n === "name" || n === "nom complet") {
+    const f = v("first_name"); const l = v("last_name");
+    return [f, l].filter(Boolean).join(" ") || null;
+  }
+  if (has("email", "e mail", "courriel")) return v("email");
+  if (has("phone", "tel", "mobile", "telephone")) return v("phone");
+  if (has("postal", "zip", "code postal") || /\bcp\b/.test(n)) return v("postal_code");
+  if (has("city", "town", "ville")) return v("city");
+  if (has("country", "pays")) return v("country");
+  if (has("address", "street", "adresse", "rue")) return v("address");
+  if (has("company", "societe", "entreprise", "employer")) return v("company");
+  if (has("job title", "position", "poste", "fonction", "job")) return v("job_title");
+  if (has("siret")) return v("siret");
+  if (has("vat", "tva")) return v("tva_number");
+  if (has("iban")) return v("iban");
+  return null;
+}
+
+async function autoFillFromProfileAndRag(
+  supabase: ReturnType<typeof createClient>,
+  userId: string,
+  fields: Array<{ field_name: string; field_type?: string }>,
+): Promise<Record<string, string>> {
+  const result: Record<string, string> = {};
+  if (!fields.length) return result;
+
+  const { data: profile } = await supabase
+    .from("user_profiles")
+    .select("first_name,last_name,email,phone,address,city,postal_code,country,company,job_title,siret,tva_number,iban,custom_fields")
+    .eq("user_id", userId)
+    .maybeSingle();
+
+  const unresolved: string[] = [];
+  for (const f of fields) {
+    const direct = profile ? matchProfileValue(f.field_name, profile as ProfileRow) : null;
+    if (direct) result[f.field_name] = direct;
+    else unresolved.push(f.field_name);
+  }
+
+  if (unresolved.length === 0 || !LOVABLE_API_KEY) return result;
+
+  // Single-shot RAG-assisted extraction for remaining fields.
+  const { data: chunks } = await supabase
+    .from("rag_chunks")
+    .select("content")
+    .eq("user_id", userId)
+    .order("created_at", { ascending: false })
+    .limit(20);
+
+  const profileSnapshot = profile
+    ? Object.entries(profile)
+        .filter(([k, v]) => k !== "custom_fields" && typeof v === "string" && v)
+        .map(([k, v]) => `${k}: ${v}`)
+        .join("\n")
+    : "";
+  const ragText = (chunks ?? []).map((c: any) => c.content).join("\n---\n").slice(0, 12000);
+
+  try {
+    const aiResp = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${LOVABLE_API_KEY}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "google/gemini-2.5-flash",
+        messages: [
+          { role: "system", content: "Extract values for the requested form fields from the user's profile and memory. Return only fields you can fill confidently. Leave others out." },
+          { role: "user", content: `Profile:\n${profileSnapshot || "(none)"}\n\nMemory:\n${ragText || "(none)"}\n\nFields to fill: ${unresolved.join(", ")}` },
+        ],
+        tools: [{
+          type: "function",
+          function: {
+            name: "set_values",
+            description: "Provide values for fields you can fill from the context.",
+            parameters: {
+              type: "object",
+              properties: {
+                values: {
+                  type: "array",
+                  items: {
+                    type: "object",
+                    properties: { field_name: { type: "string" }, value: { type: "string" } },
+                    required: ["field_name", "value"],
+                    additionalProperties: false,
+                  },
+                },
+              },
+              required: ["values"],
+              additionalProperties: false,
+            },
+          },
+        }],
+        tool_choice: { type: "function", function: { name: "set_values" } },
+      }),
+    });
+    if (aiResp.ok) {
+      const j = await aiResp.json();
+      const args = j.choices?.[0]?.message?.tool_calls?.[0]?.function?.arguments;
+      if (args) {
+        const parsed = JSON.parse(args);
+        for (const item of parsed.values ?? []) {
+          if (item.field_name && item.value && !result[item.field_name]) {
+            result[item.field_name] = String(item.value);
+          }
+        }
+      }
+    } else {
+      console.warn("[fill-document] AI auto-fill non-OK:", aiResp.status);
+    }
+  } catch (e) {
+    console.warn("[fill-document] AI auto-fill failed:", (e as Error).message);
+  }
+
+  return result;
 }
 
 serve(async (req) => {
