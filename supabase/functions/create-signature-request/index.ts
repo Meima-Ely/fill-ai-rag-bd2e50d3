@@ -183,6 +183,7 @@ Deno.serve(async (req) => {
         email_log_id: emailLogId,
         resend_message_id: resendMessageId,
         email_warning: emailWarning,
+        fill_warning: fillWarning,
       }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" } },
     );
