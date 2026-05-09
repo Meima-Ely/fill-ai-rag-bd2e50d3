@@ -234,6 +234,17 @@ Deno.serve(async (req) => {
 
     // Strip any AI-emitted signature fields and append our two canonical ones
     tpl.fields = (tpl.fields ?? []).filter((f) => f.type !== "signature");
+
+    // Internship/stage contracts must always include start + end date fields
+    const isStage = template_type === "contract" &&
+      /stage|intern(ship)?|stagiaire|alternance/i.test(`${prompt} ${tpl.title}`);
+    if (isStage) {
+      const hasStart = tpl.fields.some((f) => /date.*d[ée]but|start.*date/i.test(f.label));
+      const hasEnd = tpl.fields.some((f) => /date.*fin|end.*date/i.test(f.label));
+      if (!hasStart) tpl.fields.push({ label: "Date de début", type: "date" });
+      if (!hasEnd) tpl.fields.push({ label: "Date de fin", type: "date" });
+    }
+
     tpl.fields.push({ label: "Signature Stagiaire", type: "signature" });
     tpl.fields.push({ label: "Cachet Entreprise", type: "signature" });
 
