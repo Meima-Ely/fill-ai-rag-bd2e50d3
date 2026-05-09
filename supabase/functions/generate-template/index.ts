@@ -160,7 +160,7 @@ async function renderPdf(tpl: TemplateData, brand: BrandConfig, supabase: Return
 
   const PAGE_W = 612, PAGE_H = 792;
   const MARGIN = 56;
-  const HEADER_H = 70;
+  const HEADER_H = 110;
   const FOOTER_H = 56;
   const BODY_TOP = PAGE_H - HEADER_H - 28;
   const BODY_BOTTOM = FOOTER_H + 16;
