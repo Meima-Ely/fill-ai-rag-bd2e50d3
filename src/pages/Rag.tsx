@@ -204,6 +204,8 @@ export default function Rag() {
           first_name: null, last_name: null, email: user.email ?? null,
           phone: null, address: null, city: null, postal_code: null, country: null,
           company: null, job_title: null, siret: null, tva_number: null, iban: null,
+          company_legal_rep: null, company_address: null, company_email: null,
+          company_phone: null, company_website: null,
           custom_fields: {}, field_updated_at: {}, updated_at: new Date().toISOString(),
         };
     setProfile(row);
