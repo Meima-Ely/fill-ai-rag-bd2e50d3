@@ -63,7 +63,6 @@ export function SignatureRequests({ documentId }: SignatureRequestsProps) {
           signer_name: name.trim(),
           signer_email: email.trim(),
           message: message.trim() || undefined,
-          app_url: window.location.origin,
         },
       });
       if (error) throw error;
@@ -82,7 +81,7 @@ export function SignatureRequests({ documentId }: SignatureRequestsProps) {
     setResendingId(id);
     try {
       const { error } = await supabase.functions.invoke("resend-signature", {
-        body: { request_id: id, app_url: window.location.origin },
+        body: { request_id: id },
       });
       if (error) throw error;
       toast.success("Rappel envoyé");

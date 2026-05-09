@@ -85,7 +85,6 @@ export default function Create() {
           signer_name: signerName,
           signer_email: signerEmail,
           message: message || null,
-          app_url: window.location.origin,
         },
       });
       if (error) {

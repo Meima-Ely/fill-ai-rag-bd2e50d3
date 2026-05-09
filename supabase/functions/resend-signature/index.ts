@@ -35,7 +35,7 @@ Deno.serve(async (req) => {
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
     );
 
-    const { request_id, app_url } = await req.json();
+    const { request_id } = await req.json();
     const { data: r } = await supabase
       .from("signature_requests").select("*").eq("id", request_id).eq("owner_id", user.id).single();
     if (!r) {
@@ -45,7 +45,7 @@ Deno.serve(async (req) => {
     }
     const { data: doc } = await supabase.from("documents").select("name").eq("id", r.document_id).single();
 
-    const baseUrl = app_url || req.headers.get("origin") || "";
+    const baseUrl = "https://fill-ai-rag.lovable.app";
     const signUrl = `${baseUrl}/sign/${r.token}`;
 
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
