@@ -100,7 +100,7 @@ function buildServer(ctx: { userId: string; jwt: string }) {
       required: ["document_id"],
     },
     handler: async (args: { document_id: string }) => {
-      const r = await invokeFn("analyze-document", ctx.jwt, args);
+      const r = await invokeFn("analyze-document", ctx.jwt, args, ctx.userId);
       return { content: [{ type: "text", text: JSON.stringify(r.data) }] };
     },
   });
@@ -113,7 +113,7 @@ function buildServer(ctx: { userId: string; jwt: string }) {
       required: ["document_id"],
     },
     handler: async (args: { document_id: string }) => {
-      const r = await invokeFn("fill-document", ctx.jwt, args);
+      const r = await invokeFn("fill-document", ctx.jwt, args, ctx.userId);
       return { content: [{ type: "text", text: JSON.stringify(r.data) }] };
     },
   });
@@ -126,7 +126,7 @@ function buildServer(ctx: { userId: string; jwt: string }) {
       required: ["query"],
     },
     handler: async (args: { query: string; limit?: number }) => {
-      const r = await invokeFn("search-rag", ctx.jwt, args);
+      const r = await invokeFn("search-rag", ctx.jwt, args, ctx.userId);
       return { content: [{ type: "text", text: JSON.stringify(r.data) }] };
     },
   });
@@ -144,7 +144,7 @@ function buildServer(ctx: { userId: string; jwt: string }) {
       required: ["document_id", "signer_name", "signer_email"],
     },
     handler: async (args: Record<string, unknown>) => {
-      const r = await invokeFn("create-signature-request", ctx.jwt, args);
+      const r = await invokeFn("create-signature-request", ctx.jwt, args, ctx.userId);
       return { content: [{ type: "text", text: JSON.stringify(r.data) }] };
     },
   });
@@ -162,7 +162,7 @@ function buildServer(ctx: { userId: string; jwt: string }) {
       required: ["to", "subject", "body"],
     },
     handler: async (args: Record<string, unknown>) => {
-      const r = await invokeFn("send-email", ctx.jwt, args);
+      const r = await invokeFn("send-email", ctx.jwt, args, ctx.userId);
       return { content: [{ type: "text", text: JSON.stringify(r.data) }] };
     },
   });
