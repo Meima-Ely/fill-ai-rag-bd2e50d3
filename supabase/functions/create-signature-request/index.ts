@@ -90,7 +90,7 @@ Deno.serve(async (req) => {
       .select().single();
     if (insErr) throw insErr;
 
-    const APP_URL = "https://preview--fill-ai-rag.lovable.app";
+    const APP_URL = "https://fill-ai-rag.lovable.app";
     const signUrl = `${APP_URL}/sign/${token}`;
 
     console.log(`[create-signature-request] Recipient: ${signer_email}`);
