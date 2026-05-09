@@ -52,23 +52,29 @@ function matchProfileValue(fieldName: string, profile: ProfileRow): string | nul
   for (const [k, val] of Object.entries(cf)) {
     if (val && normalizeName(k) === n) return String(val);
   }
+  const isCompany = has("entreprise", "societe", "company", "siege social", "raison sociale", "professionnel", "pro");
+
+  if (has("siret")) return v("siret");
+  if (has("vat", "tva")) return v("tva_number");
+  if (has("iban")) return v("iban");
+  if (has("representant legal", "legal representative", "legal rep")) return v("company_legal_rep") ?? v("first_name") && v("last_name") ? `${v("first_name") ?? ""} ${v("last_name") ?? ""}`.trim() : null;
+  if (has("site web", "website", "site internet") || /\burl\b/.test(n)) return v("company_website");
+  if (has("raison sociale", "nom entreprise", "nom societe", "company name") || (isCompany && /\bnom\b/.test(n))) return v("company");
+
   if (has("given name", "first name", "firstname", "prenom")) return v("first_name");
-  if (has("family name", "last name", "surname", "lastname") || /\bnom\b/.test(n)) return v("last_name");
+  if (has("family name", "last name", "surname", "lastname") || (!isCompany && /\bnom\b/.test(n))) return v("last_name");
   if (has("full name") || n === "name" || n === "nom complet") {
     const f = v("first_name"); const l = v("last_name");
     return [f, l].filter(Boolean).join(" ") || null;
   }
-  if (has("email", "e mail", "courriel")) return v("email");
-  if (has("phone", "tel", "mobile", "telephone")) return v("phone");
+  if (has("email", "e mail", "courriel")) return isCompany ? (v("company_email") ?? v("email")) : v("email");
+  if (has("phone", "tel", "mobile", "telephone")) return isCompany ? (v("company_phone") ?? v("phone")) : v("phone");
   if (has("postal", "zip", "code postal") || /\bcp\b/.test(n)) return v("postal_code");
   if (has("city", "town", "ville")) return v("city");
   if (has("country", "pays")) return v("country");
-  if (has("address", "street", "adresse", "rue")) return v("address");
+  if (has("address", "street", "adresse", "rue")) return isCompany ? (v("company_address") ?? v("address")) : v("address");
   if (has("company", "societe", "entreprise", "employer")) return v("company");
   if (has("job title", "position", "poste", "fonction", "job")) return v("job_title");
-  if (has("siret")) return v("siret");
-  if (has("vat", "tva")) return v("tva_number");
-  if (has("iban")) return v("iban");
   return null;
 }
 
