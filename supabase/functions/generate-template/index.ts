@@ -60,7 +60,7 @@ async function generateTemplate(templateType: string, prompt: string, details?: 
   const apiKey = Deno.env.get("LOVABLE_API_KEY");
   if (!apiKey) throw new Error("LOVABLE_API_KEY missing");
 
-  const sys = `You design professional, legally-sound business documents. Produce a clear ${templateType} with concise sections and a list of fillable fields the recipient must complete. Do NOT include any signature, "cachet", or stamp fields — those will be appended automatically. Keep field labels short (max 4 words).`;
+  const sys = `You design professional, legally-sound business documents. Produce a clear ${templateType} with concise sections and a list of fillable fields the recipient must complete. Do NOT include any signature, "cachet", or stamp fields — those will be appended automatically. Keep field labels short (max 4 words). If the document is an internship/stage contract (convention de stage, contrat de stage, alternance), you MUST include two date fields labeled exactly "Date de début" and "Date de fin".`;
   const userMsg = `Document type: ${templateType}\n\nDescription:\n${prompt}\n\n${
     details ? "Details:\n" + Object.entries(details).map(([k, v]) => `- ${k}: ${v}`).join("\n") : ""
   }`;
