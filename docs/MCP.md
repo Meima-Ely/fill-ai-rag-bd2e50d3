@@ -64,6 +64,7 @@ Add to `~/.cursor/mcp.json`:
 | `search_rag` | Semantic search the workspace knowledge base |
 | `add_rag_source` | Add a new RAG source |
 | `create_signature_request` | Send a doc for signature |
+| `create_and_send_contract` | Generate a contract from a prompt and send it for signature in one call |
 | `send_email` | Send a transactional email with a doc attached |
 | `push_to_drive` | Push a doc to Google Drive |
 | `push_to_notion` | Create a Notion page from a doc |

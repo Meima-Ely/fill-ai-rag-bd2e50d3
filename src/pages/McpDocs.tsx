@@ -13,6 +13,7 @@ const TOOLS = [
   { name: "fill_document", desc: "Remplir automatiquement un document avec ton profil + la mémoire RAG." },
   { name: "search_rag", desc: "Rechercher dans la base de connaissances RAG." },
   { name: "create_signature_request", desc: "Envoyer une demande de signature électronique." },
+  { name: "create_and_send_contract", desc: "Générer un contrat depuis un prompt et l'envoyer pour signature en un seul appel." },
   { name: "send_email", desc: "Envoyer le document rempli par e-mail." },
 ];
 

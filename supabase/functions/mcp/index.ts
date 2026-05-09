@@ -167,6 +167,56 @@ function buildServer(ctx: { userId: string; jwt: string }) {
     },
   });
 
+  server.tool("create_and_send_contract", {
+    description:
+      "Generate a contract from a natural-language prompt and immediately send it for e-signature. Returns the public sign URL. Use this single tool instead of chaining generate-template + create-signature-request.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        template_type: { type: "string", description: "e.g. 'contract', 'nda', 'quote'" },
+        prompt: { type: "string", description: "Natural-language description of the contract" },
+        signer_name: { type: "string" },
+        signer_email: { type: "string" },
+        message: { type: "string", description: "Optional message to the signer" },
+      },
+      required: ["template_type", "prompt", "signer_name", "signer_email"],
+    },
+    handler: async (args: { template_type: string; prompt: string; signer_name: string; signer_email: string; message?: string }) => {
+      const gen = await invokeFn("generate-template", ctx.jwt, {
+        template_type: args.template_type,
+        prompt: args.prompt,
+      }, ctx.userId);
+      const documentId = (gen.data as any)?.document_id;
+      if (!gen.ok || !documentId) {
+        return { content: [{ type: "text", text: JSON.stringify({ error: "generate-template failed", status: gen.status, details: gen.data }) }] };
+      }
+
+      const sig = await invokeFn("create-signature-request", ctx.jwt, {
+        document_id: documentId,
+        signer_name: args.signer_name,
+        signer_email: args.signer_email,
+        message: args.message,
+      }, ctx.userId);
+      const signUrl = (sig.data as any)?.sign_url;
+      if (!sig.ok || !signUrl) {
+        return { content: [{ type: "text", text: JSON.stringify({ error: "create-signature-request failed", document_id: documentId, status: sig.status, details: sig.data }) }] };
+      }
+
+      return {
+        content: [{
+          type: "text",
+          text: JSON.stringify({
+            ok: true,
+            document_id: documentId,
+            title: (gen.data as any)?.title,
+            sign_url: signUrl,
+            signer_email: args.signer_email,
+          }, null, 2),
+        }],
+      };
+    },
+  });
+
   return server;
 }
 

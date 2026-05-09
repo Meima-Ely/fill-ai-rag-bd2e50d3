@@ -5,7 +5,7 @@ import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFImage, type PDFP
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
+    "authorization, x-client-info, apikey, content-type, x-internal-user-id, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
 };
 
 function json(body: unknown, status = 200) {
@@ -373,18 +373,15 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
   try {
-    const authHeader = req.headers.get("Authorization");
-    if (!authHeader?.startsWith("Bearer ")) return json({ error: "Non autorisé" }, 401);
+    const { resolveCallerUser } = await import("../_shared/auth.ts");
+    const auth = await resolveCallerUser(req, corsHeaders);
+    if (!auth.ok) return auth.response;
+    const userId = auth.userId;
 
     const supabase = createClient(
       Deno.env.get("SUPABASE_URL")!,
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
     );
-    const { data: udata, error: uerr } = await supabase.auth.getUser(
-      authHeader.replace("Bearer ", ""),
-    );
-    if (uerr || !udata.user) return json({ error: "Jeton invalide" }, 401);
-    const userId = udata.user.id;
 
     const body = await req.json();
     const { template_type, prompt, details } = body ?? {};
