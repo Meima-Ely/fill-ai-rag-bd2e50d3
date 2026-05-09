@@ -56,16 +56,23 @@ interface ProfileRow {
   siret: string | null;
   tva_number: string | null;
   iban: string | null;
+  company_legal_rep: string | null;
+  company_address: string | null;
+  company_email: string | null;
+  company_phone: string | null;
+  company_website: string | null;
   custom_fields: Record<string, string>;
   field_updated_at: Record<string, string>;
   updated_at: string;
 }
 
-const PROFILE_GROUPS: {
+type ProfileGroup = {
   label: string;
   category: string;
   fields: { key: keyof ProfileRow; label: string }[];
-}[] = [
+};
+
+const PERSONAL_GROUPS: ProfileGroup[] = [
   {
     label: "Personnel",
     category: "identity",
@@ -74,10 +81,11 @@ const PROFILE_GROUPS: {
       { key: "last_name", label: "Nom" },
       { key: "email", label: "E-mail" },
       { key: "phone", label: "Téléphone" },
+      { key: "job_title", label: "Poste" },
     ],
   },
   {
-    label: "Adresse",
+    label: "Adresse personnelle",
     category: "address",
     fields: [
       { key: "address", label: "Adresse" },
@@ -87,20 +95,27 @@ const PROFILE_GROUPS: {
     ],
   },
   {
-    label: "Professionnel",
-    category: "professional",
-    fields: [
-      { key: "company", label: "Société" },
-      { key: "job_title", label: "Poste" },
-    ],
-  },
-  {
-    label: "Financier / Légal",
+    label: "Financier",
     category: "financial",
     fields: [
-      { key: "siret", label: "SIRET" },
-      { key: "tva_number", label: "Numéro de TVA" },
       { key: "iban", label: "IBAN" },
+      { key: "tva_number", label: "Numéro de TVA" },
+    ],
+  },
+];
+
+const COMPANY_GROUPS: ProfileGroup[] = [
+  {
+    label: "Entreprise",
+    category: "company",
+    fields: [
+      { key: "company", label: "Nom entreprise" },
+      { key: "company_legal_rep", label: "Représentant légal" },
+      { key: "company_address", label: "Adresse entreprise" },
+      { key: "siret", label: "SIRET" },
+      { key: "company_email", label: "Email entreprise" },
+      { key: "company_phone", label: "Téléphone entreprise" },
+      { key: "company_website", label: "Site web" },
     ],
   },
 ];
@@ -108,9 +123,8 @@ const PROFILE_GROUPS: {
 const COVERAGE_CATEGORIES = [
   { key: "identity", label: "Identité", fields: ["first_name", "last_name", "email", "phone"] },
   { key: "address", label: "Adresse", fields: ["address", "city", "postal_code", "country"] },
-  { key: "professional", label: "Professionnel", fields: ["company", "job_title"] },
-  { key: "financial", label: "Financier", fields: ["iban"] },
-  { key: "legal", label: "Légal", fields: ["siret", "tva_number"] },
+  { key: "company", label: "Entreprise", fields: ["company", "company_legal_rep", "company_address", "siret", "company_email", "company_phone", "company_website"] },
+  { key: "financial", label: "Financier", fields: ["iban", "tva_number"] },
 ];
 
 const ACCEPTED = {
@@ -190,6 +204,8 @@ export default function Rag() {
           first_name: null, last_name: null, email: user.email ?? null,
           phone: null, address: null, city: null, postal_code: null, country: null,
           company: null, job_title: null, siret: null, tva_number: null, iban: null,
+          company_legal_rep: null, company_address: null, company_email: null,
+          company_phone: null, company_website: null,
           custom_fields: {}, field_updated_at: {}, updated_at: new Date().toISOString(),
         };
     setProfile(row);
@@ -317,6 +333,7 @@ export default function Rag() {
       "first_name", "last_name", "email", "phone",
       "address", "city", "postal_code", "country",
       "company", "job_title", "siret", "tva_number", "iban",
+      "company_legal_rep", "company_address", "company_email", "company_phone", "company_website",
     ];
     const now = new Date().toISOString();
     const stamps = { ...(profile.field_updated_at ?? {}) };
@@ -520,10 +537,10 @@ export default function Rag() {
         </Card>
       </section>
 
-      {/* Section 3 — Profile */}
+      {/* Section 3 — Profil personnel */}
       <section className="space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold">Profil utilisateur</h2>
+          <h2 className="text-lg font-semibold">Profil personnel</h2>
           <Button variant="outline" onClick={handleEnrich} disabled={enriching}>
             {enriching ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />}
             Détecter depuis les documents
@@ -532,7 +549,7 @@ export default function Rag() {
 
         <Card>
           <CardContent className="space-y-6 pt-6">
-            {PROFILE_GROUPS.map((group) => (
+            {PERSONAL_GROUPS.map((group) => (
               <div key={group.label} className="space-y-3">
                 <h3 className="text-sm font-semibold text-muted-foreground">{group.label}</h3>
                 <div className="grid gap-3 md:grid-cols-2">
@@ -556,9 +573,51 @@ export default function Rag() {
                 </div>
               </div>
             ))}
+          </CardContent>
+        </Card>
+      </section>
 
+      {/* Section 3b — Profil entreprise */}
+      <section className="space-y-3">
+        <h2 className="text-lg font-semibold">Profil entreprise</h2>
+        <p className="text-sm text-muted-foreground">
+          Utilisé pour pré-remplir les champs liés à l'entreprise (ex. nom de société, SIRET, adresse pro).
+        </p>
+        <Card>
+          <CardContent className="space-y-6 pt-6">
+            {COMPANY_GROUPS.map((group) => (
+              <div key={group.label} className="space-y-3">
+                <div className="grid gap-3 md:grid-cols-2">
+                  {group.fields.map((f) => {
+                    const stamp = profile?.field_updated_at?.[f.key as string];
+                    return (
+                      <div key={f.key as string} className="space-y-1">
+                        <Label>{f.label}</Label>
+                        <Input
+                          value={(profile?.[f.key] as string) ?? ""}
+                          onChange={(e) => setProfile((p) => p ? { ...p, [f.key]: e.target.value } : p)}
+                        />
+                        {stamp && (
+                          <p className="text-[10px] text-muted-foreground">
+                            mis à jour {formatDistanceToNow(new Date(stamp), { addSuffix: true, locale: fr })}
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      </section>
+
+      {/* Section 3c — Champs personnalisés */}
+      <section className="space-y-3">
+        <h2 className="text-lg font-semibold">Champs personnalisés</h2>
+        <Card>
+          <CardContent className="space-y-6 pt-6">
             <div className="space-y-3">
-              <h3 className="text-sm font-semibold text-muted-foreground">Champs personnalisés</h3>
               <div className="space-y-2">
                 {Object.entries(profile?.custom_fields ?? {}).map(([k, v]) => (
                   <div key={k} className="flex items-center gap-2">
