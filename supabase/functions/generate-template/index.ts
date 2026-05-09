@@ -470,7 +470,7 @@ Deno.serve(async (req) => {
         acro_field_name: f.name,
         field_type: f.type === "date" ? "date" : f.type === "signature" ? "signature" : "text",
         page_number: 1,
-        required: true,
+        required: /signature stagiaire/i.test(f.label),
         source: "ai_template",
       }));
       const { error: fErr } = await supabase.from("document_fields").insert(rows);
