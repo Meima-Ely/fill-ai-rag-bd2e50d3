@@ -124,7 +124,10 @@ export default function Documents() {
                   </div>
                   <div className="flex items-center gap-2">
                     <Badge variant={STATUS_VARIANT[d.status] || "secondary"} className="capitalize">{d.status}</Badge>
-                    <Button variant="ghost" size="icon" onClick={() => download(d)} title="Télécharger">
+                    {d.signed_pdf_path && (
+                      <Badge variant="default" className="bg-green-600 hover:bg-green-600">Signé</Badge>
+                    )}
+                    <Button variant="ghost" size="icon" onClick={() => download(d)} title={d.signed_pdf_path ? "Télécharger le document signé" : "Télécharger"}>
                       <Download className="h-4 w-4" />
                     </Button>
                     <Button variant="ghost" size="icon" onClick={() => remove(d)} title="Supprimer">
