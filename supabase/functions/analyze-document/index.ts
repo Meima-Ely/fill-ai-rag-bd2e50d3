@@ -171,6 +171,29 @@ serve(async (req) => {
     }
     console.log("[analyze-document] acro fields with rects:", acroFields);
 
+    // Idempotency: if document_fields already exist (e.g. created by
+    // generate-template), don't insert duplicate rows with generic names.
+    const { count: existingCount } = await supabase
+      .from("document_fields")
+      .select("id", { count: "exact", head: true })
+      .eq("document_id", document_id);
+
+    if ((existingCount ?? 0) > 0) {
+      await supabase
+        .from("documents")
+        .update({ status: "ready", pages: pdfPageCount })
+        .eq("id", document_id);
+      return new Response(
+        JSON.stringify({
+          success: true,
+          pages: pdfPageCount,
+          fields_count: existingCount,
+          source: "existing",
+        }),
+        { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
+
     // -----------------------------------------------------------------------------
     // FAST PATH: PDF has AcroForm widgets → skip Gemini entirely.
     // Widget rectangles ARE the ground truth. We just persist them.
