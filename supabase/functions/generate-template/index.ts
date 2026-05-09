@@ -60,7 +60,7 @@ async function generateTemplate(templateType: string, prompt: string, details?: 
   const apiKey = Deno.env.get("LOVABLE_API_KEY");
   if (!apiKey) throw new Error("LOVABLE_API_KEY missing");
 
-  const sys = `You design professional, legally-sound business documents. Produce a clear ${templateType} with concise sections and a list of fillable fields the recipient must complete. Do NOT include any signature, "cachet", or stamp fields — those will be appended automatically. Keep field labels short (max 4 words).`;
+  const sys = `You design professional, legally-sound business documents. Produce a clear ${templateType} with concise sections and a list of fillable fields the recipient must complete. Do NOT include any signature, "cachet", or stamp fields — those will be appended automatically. Keep field labels short (max 4 words). If the document is an internship/stage contract (convention de stage, contrat de stage, alternance), you MUST include two date fields labeled exactly "Date de début" and "Date de fin".`;
   const userMsg = `Document type: ${templateType}\n\nDescription:\n${prompt}\n\n${
     details ? "Details:\n" + Object.entries(details).map(([k, v]) => `- ${k}: ${v}`).join("\n") : ""
   }`;
@@ -234,6 +234,17 @@ Deno.serve(async (req) => {
 
     // Strip any AI-emitted signature fields and append our two canonical ones
     tpl.fields = (tpl.fields ?? []).filter((f) => f.type !== "signature");
+
+    // Internship/stage contracts must always include start + end date fields
+    const isStage = template_type === "contract" &&
+      /stage|intern(ship)?|stagiaire|alternance/i.test(`${prompt} ${tpl.title}`);
+    if (isStage) {
+      const hasStart = tpl.fields.some((f) => /date.*d[ée]but|start.*date/i.test(f.label));
+      const hasEnd = tpl.fields.some((f) => /date.*fin|end.*date/i.test(f.label));
+      if (!hasStart) tpl.fields.push({ label: "Date de début", type: "date" });
+      if (!hasEnd) tpl.fields.push({ label: "Date de fin", type: "date" });
+    }
+
     tpl.fields.push({ label: "Signature Stagiaire", type: "signature" });
     tpl.fields.push({ label: "Cachet Entreprise", type: "signature" });
 
