@@ -1,96 +1,82 @@
-# Traduction complète de FillAI en français
+# Make MCP `fai_` tokens permanent end-to-end
 
-Objectif : remplacer tout le texte visible par l'utilisateur (anglais → français), en gardant le code, la structure, les noms de variables, les routes et les clés de base de données identiques. Ton informel (tutoiement) pour les pages marketing, ton neutre/professionnel concis pour l'app.
+## Goal
+Calls from n8n (and any MCP client) using a `fai_…` token should keep working indefinitely until the token is revoked in the `mcp_tokens` table — independent of any Supabase user JWT lifetime.
 
-## Périmètre
+## Why it currently fails
+1. `supabase/functions/mcp/index.ts` resolves `fai_` tokens correctly and is permanent.
+2. But for downstream calls it forwards `SUPABASE_SERVICE_ROLE_KEY` as the `Authorization: Bearer …`.
+3. Downstream functions (`fill-document`, `analyze-document`, `search-rag`, `create-signature-request`, `send-email`, `list_documents` flows, etc.) call `supabase.auth.getUser(token)` → service-role key is not a user JWT → 401 "Jeton invalide".
+4. Symptom looks like "the MCP token expires".
 
-### 1. Pages (`src/pages/`) — 20 fichiers
-Toutes les pages traduites : `Auth`, `Dashboard`, `Documents`, `Upload`, `Rag`, `Sign`, `Create`, `Workspace`, `Brand`, `Team`, `Connectors`, `Pricing`, `Landing`, `Invite`, `Unsubscribe`, `ResetPassword`, `CheckoutReturn`, `NotFound`, `ApiDocs`, `McpDocs`.
+## Approach
+Introduce a small **internal service-to-service auth** path that downstream edge functions accept, in addition to the existing user JWT path. The MCP function uses it; nothing else changes.
 
-Inclut : titres, sous-titres, descriptions, labels, placeholders, boutons, badges, messages vides ("No documents yet" → "Aucun document pour le moment"), tooltips, toasts (`toast.success/error`), `confirm()`, balises `<title>` et `meta description` mises à jour via `document.title`.
+### 1. Shared auth helper
+Create `supabase/functions/_shared/auth.ts` with a single function:
 
-### 2. Composants (`src/components/`) — 12 fichiers
-`AppSidebar` (libellés de navigation : Dashboard → Tableau de bord, Documents, Upload → Téléverser, Knowledge Base → Base de connaissances, Sign → Signer, Brand → Marque, Team → Équipe, Workspace → Espace de travail, etc.), `EmailComposer`, `PDFEditor`, `SignaturePad`, `SignaturePlacer`, `SignatureRequests`, `SubscriptionCard`, `PaymentTestModeBanner`, `PageHeader`, `AppLayout`, `StripeEmbeddedCheckout`, `NavLink`.
+```ts
+// Returns { userId } or a Response (401)
+export async function resolveCallerUser(req: Request): Promise<
+  { userId: string } | Response
+>
+```
 
-### 3. HTML racine
-`index.html` : `<title>` et `<meta name="description">` en français.
+Logic:
+- Read `Authorization: Bearer <token>`.
+- If token === `SUPABASE_SERVICE_ROLE_KEY` AND header `x-internal-user-id` is a valid uuid → trust it, return that userId. (This header is only honored when the Bearer is the service-role key, which is a server-only secret.)
+- Otherwise fall back to current behavior: `admin.auth.getUser(token)`.
+- On failure return a 401 JSON Response with CORS headers.
 
-### 4. Edge Functions (`supabase/functions/`)
-Uniquement les chaînes renvoyées au client ou affichées dans des emails. Les logs internes, noms de paramètres, codes d'erreur techniques (`unauthorized`, `not_found`) restent en anglais.
-- Messages d'erreur retournés (`error: "..."`)
-- Sujets et corps d'emails dans `send-email`, `create-signature-request`, `resend-signature`, `send-invitation`, `process-email-queue`, `send-transactional-email`.
-- Templates React Email : `_shared/email-templates/*.tsx` (signup, magic-link, recovery, invite, email-change, reauthentication) et `_shared/transactional-email-templates/signature-request.tsx`.
-- Page de désinscription / page publique de signature.
+### 2. Update `mcp/index.ts`
+- Stop relying on `getUser` happening downstream with a service-role bearer.
+- Replace `invokeFn` to always send:
+  - `Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}`
+  - `x-internal-user-id: ${ctx.userId}`
+- Remove the dead `auth.admin.generateLink` block (it never minted a usable JWT).
+- For the `fai_` branch, update `last_used_at` (already done) and keep `revoked_at` check (already done) — that's the only "expiry" mechanism, and it's manual.
 
-### 5. Bibliothèques utilitaires
-`src/lib/emailBuilder.ts`, `src/lib/validators.ts`, `src/lib/fileValidator.ts` : messages d'erreur visibles uniquement.
+### 3. Migrate downstream functions to the helper
+Replace the `getUser` boilerplate at the top of each MCP-callable function with `resolveCallerUser(req)`:
+- `fill-document`
+- `analyze-document`
+- `search-rag`
+- `index-rag` (used by `add_rag_source`)
+- `create-signature-request`
+- `send-email`
+- `drive-upload` / `notion-push` (push_to_drive / push_to_notion tools)
+- `suggest-field-value`
 
-## Hors périmètre
-- `src/integrations/supabase/types.ts`, `client.ts` (générés)
-- Noms de colonnes/tables, valeurs d'enum (`status: "ready"`), clés de stockage, slugs de routes
-- Console logs techniques, commentaires de code
-- Documentation `docs/*.md`, `README.md`, `CHANGELOG.md`
-- Tests (`*.test.ts`)
-- Données seed ou contenu utilisateur déjà en base
+No business logic changes. Only the first ~5 lines of each function change.
 
-## Approche technique
+### 4. CORS
+Add `x-internal-user-id` to the `Access-Control-Allow-Headers` list of `_shared/cors.ts` and any inline corsHeaders that downstream functions use, so future browser-side calls aren't blocked (defensive — the header is only meaningful with service-role key).
 
-1. Traduction inline : remplacement direct des chaînes JSX, `placeholder=`, `toast.*()`, `title=`, `aria-label=`, `confirm()`, `alert()`.
-2. Aucune dépendance i18n ajoutée.
-3. Conventions :
-   - Format dates via `date-fns` avec `locale: fr` (import `import { fr } from "date-fns/locale"`) là où `format()` est utilisé avec un format texte ("MMM d, yyyy" → "d MMM yyyy").
-   - Pluriel français géré au cas par cas ("1 document" / "2 documents").
-   - Termes techniques conservés en anglais quand standard : "PDF", "email", "RAG", "MCP", "API", "token", "webhook", "Stripe".
-4. Vérification : `npm run build` automatique après les éditions.
+### 5. No DB / schema changes
+- `mcp_tokens` already has no `expires_at`.
+- Token revocation continues to work via `revoked_at` (checked on every call in `resolveAuth`).
+- No migration required.
 
-## Déroulement
+## Files touched
+- `supabase/functions/_shared/auth.ts` *(new)*
+- `supabase/functions/_shared/cors.ts`
+- `supabase/functions/mcp/index.ts`
+- `supabase/functions/fill-document/index.ts`
+- `supabase/functions/analyze-document/index.ts`
+- `supabase/functions/search-rag/index.ts`
+- `supabase/functions/index-rag/index.ts`
+- `supabase/functions/create-signature-request/index.ts`
+- `supabase/functions/send-email/index.ts`
+- `supabase/functions/drive-upload/index.ts`
+- `supabase/functions/notion-push/index.ts`
+- `supabase/functions/suggest-field-value/index.ts`
 
-1. Composants partagés et navigation (`AppSidebar`, `PageHeader`, `AppLayout`).
-2. Pages app authentifiées (`Dashboard`, `Documents`, `Upload`, `Rag`, `Sign`, `Workspace`, `Brand`, `Team`, `Create`, `Connectors`, `Pricing`).
-3. Pages publiques (`Landing`, `Auth`, `Invite`, `Unsubscribe`, `ResetPassword`, `CheckoutReturn`, `NotFound`, `ApiDocs`, `McpDocs`).
-4. Composants restants (`EmailComposer`, `PDFEditor`, `SignaturePad`, `SignaturePlacer`, `SignatureRequests`, `SubscriptionCard`, `PaymentTestModeBanner`, `StripeEmbeddedCheckout`).
-5. `index.html`.
-6. Edge functions (messages clients + emails).
-7. Templates email partagés.
-8. Re-déploiement des edge functions modifiées.
+## Validation
+1. Deploy all touched functions.
+2. From n8n, call `tools/call` → `fill_document` with an old `fai_` token → expect 200.
+3. Revoke the token in the dashboard → next call returns 401.
+4. Existing app flows (using user JWT) keep working unchanged.
 
-## Glossaire principal
-
-| Anglais | Français |
-|---|---|
-| Dashboard | Tableau de bord |
-| Documents | Documents |
-| Upload | Téléverser |
-| Knowledge Base | Base de connaissances |
-| Sign / Signature | Signer / Signature |
-| Workspace | Espace de travail |
-| Brand | Marque |
-| Team | Équipe |
-| Connectors | Connecteurs |
-| Pricing | Tarifs |
-| Settings | Paramètres |
-| Save | Enregistrer |
-| Cancel | Annuler |
-| Delete | Supprimer |
-| Download | Télécharger |
-| Send | Envoyer |
-| Sign in / Sign up | Se connecter / Créer un compte |
-| Email | E-mail |
-| Password | Mot de passe |
-| Forgot password? | Mot de passe oublié ? |
-| Loading… | Chargement… |
-| Search… | Rechercher… |
-| No X yet | Aucun X pour le moment |
-| Last 30 days | 30 derniers jours |
-| Documents filled / signed | Documents remplis / signés |
-| Emails sent | E-mails envoyés |
-| Time saved | Temps gagné |
-| Recent documents | Documents récents |
-| Top contributors | Meilleurs contributeurs |
-| RAG coverage | Couverture RAG |
-| Daily activity | Activité quotidienne |
-| Generate token | Générer un jeton |
-
-## Risques
-- Volume important (~7 800 lignes) → traduction par lots, en gardant les éditions ciblées (`code--line_replace`) pour limiter les régressions.
-- Quelques chaînes peuvent être plus longues en français : à surveiller dans la sidebar étroite et les boutons compacts.
+## Security notes
+- `x-internal-user-id` is only trusted when the bearer equals `SUPABASE_SERVICE_ROLE_KEY`, which never leaves edge-function env. A browser/n8n cannot forge this — they don't have the service-role key.
+- MCP token check (`mcp_tokens` lookup + `revoked_at`) remains the single source of truth for "is this MCP client allowed".
