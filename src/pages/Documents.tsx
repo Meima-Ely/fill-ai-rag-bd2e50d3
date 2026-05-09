@@ -19,6 +19,7 @@ type Doc = {
   size_bytes: number;
   file_path: string;
   created_at: string;
+  signed_pdf_path?: string | null;
 };
 
 const STATUS_VARIANT: Record<string, "default" | "secondary" | "outline" | "destructive"> = {
@@ -39,9 +40,31 @@ export default function Documents() {
       .from("documents")
       .select("id,name,status,fields_total,fields_filled,size_bytes,file_path,created_at")
       .order("created_at", { ascending: false });
+    if (error) { setLoading(false); toast.error(error.message); return; }
+    const baseDocs = (data ?? []) as Doc[];
+
+    // Attach the most recent signed PDF path per document, if any.
+    const ids = baseDocs.map((d) => d.id);
+    if (ids.length > 0) {
+      const { data: sigs } = await supabase
+        .from("signature_requests")
+        .select("document_id, signed_pdf_path, signed_at")
+        .in("document_id", ids)
+        .eq("status", "signed")
+        .not("signed_pdf_path", "is", null)
+        .order("signed_at", { ascending: false });
+      const byDoc = new Map<string, string>();
+      for (const s of sigs ?? []) {
+        if (!byDoc.has(s.document_id) && s.signed_pdf_path) {
+          byDoc.set(s.document_id, s.signed_pdf_path);
+        }
+      }
+      for (const d of baseDocs) {
+        d.signed_pdf_path = byDoc.get(d.id) ?? null;
+      }
+    }
     setLoading(false);
-    if (error) { toast.error(error.message); return; }
-    setDocs((data ?? []) as Doc[]);
+    setDocs(baseDocs);
   }
 
   async function remove(d: Doc) {
@@ -52,7 +75,8 @@ export default function Documents() {
   }
 
   async function download(d: Doc) {
-    const { data, error } = await supabase.storage.from("documents").createSignedUrl(d.file_path, 60);
+    const path = d.signed_pdf_path || d.file_path;
+    const { data, error } = await supabase.storage.from("documents").createSignedUrl(path, 60);
     if (error || !data) { toast.error(error?.message || "Échec du téléchargement"); return; }
     window.open(data.signedUrl, "_blank");
   }
@@ -100,7 +124,10 @@ export default function Documents() {
                   </div>
                   <div className="flex items-center gap-2">
                     <Badge variant={STATUS_VARIANT[d.status] || "secondary"} className="capitalize">{d.status}</Badge>
-                    <Button variant="ghost" size="icon" onClick={() => download(d)} title="Télécharger">
+                    {d.signed_pdf_path && (
+                      <Badge variant="default" className="bg-green-600 hover:bg-green-600">Signé</Badge>
+                    )}
+                    <Button variant="ghost" size="icon" onClick={() => download(d)} title={d.signed_pdf_path ? "Télécharger le document signé" : "Télécharger"}>
                       <Download className="h-4 w-4" />
                     </Button>
                     <Button variant="ghost" size="icon" onClick={() => remove(d)} title="Supprimer">

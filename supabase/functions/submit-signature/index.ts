@@ -9,19 +9,28 @@ const corsHeaders = {
 
 const GATEWAY_URL = "https://connector-gateway.lovable.dev/resend";
 
-async function sendConfirmation(to: string, name: string, docName: string) {
+async function sendConfirmation(to: string, name: string, docName: string, signedUrl: string | null) {
   const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
   const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
   if (!LOVABLE_API_KEY || !RESEND_API_KEY) return;
+  const downloadBtn = signedUrl ? `
+    <div style="text-align:center;margin:24px 0;">
+      <a href="${signedUrl}" style="display:inline-block;background:#0070e8;color:#fff;text-decoration:none;font-weight:600;padding:12px 24px;border-radius:8px;font-size:14px;">
+        Télécharger le document signé
+      </a>
+    </div>
+    <p style="font-size:12px;color:#94a3b8;text-align:center;">Lien valide 7 jours.</p>
+  ` : `<p style="font-size:13px;color:#475569;">Tu recevras une copie signée sous peu.</p>`;
   const html = `
   <div style="font-family:'DM Sans',Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#0F1A23;">
     <div style="text-align:center;margin-bottom:24px;">
       <div style="display:inline-block;background:#0070e8;color:#fff;font-weight:700;padding:8px 16px;border-radius:8px;">FillAI</div>
     </div>
-    <h2>Thanks, ${name}!</h2>
+    <h2>Merci, ${name} !</h2>
     <p style="font-size:14px;line-height:1.6;color:#475569;">
-      Your signature on <strong>${docName}</strong> has been recorded.
+      Ta signature sur <strong>${docName}</strong> a bien été enregistrée.
     </p>
+    ${downloadBtn}
   </div>`;
   await fetch(`${GATEWAY_URL}/emails`, {
     method: "POST",
@@ -32,7 +41,7 @@ async function sendConfirmation(to: string, name: string, docName: string) {
     },
     body: JSON.stringify({
       from: "FillAI <noreply@startupforge.fr>",
-      to: [to], subject: `Signature confirmed: ${docName}`, html,
+      to: [to], subject: `Signature confirmée : ${docName}`, html,
     }),
   });
 }
@@ -475,14 +484,19 @@ async function buildSignedPdf(
   await drawSignaturePlacements(pdf, placements, brandConfig, signatureDataUrl, helv, helvBold);
 
   const out = await pdf.save();
+  console.log(`[submit-signature] uploading signed PDF to ${outputPath} (${out.byteLength} bytes)`);
   const { error: upErr } = await supabase.storage
     .from("documents")
-    .upload(outputPath, out, { contentType: "application/pdf", upsert: true });
+    .upload(outputPath, out, { contentType: "application/pdf", upsert: true, cacheControl: "3600" });
   if (upErr) throw upErr;
+  console.log(`[submit-signature] upload ok: ${outputPath}`);
 
-  const { data: signed } = await supabase.storage
-    .from("documents").createSignedUrl(outputPath, 86400);
-  return signed?.signedUrl ?? null;
+  const { data: signed, error: signErr } = await supabase.storage
+    .from("documents").createSignedUrl(outputPath, 7 * 86400);
+  if (signErr || !signed?.signedUrl) {
+    throw signErr ?? new Error("Failed to create signed URL after upload");
+  }
+  return signed.signedUrl;
 }
 
 Deno.serve(async (req) => {
@@ -550,44 +564,52 @@ Deno.serve(async (req) => {
 
     const ip = req.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "unknown";
 
+    const { data: doc } = await supabase
+      .from("documents").select("name, file_path, mime_type, user_id")
+      .eq("id", r.document_id).single();
+
+    // Build & upload the signed PDF FIRST. If anything fails, return 500
+    // so the request stays unsigned and the front-end shows a real error.
+    let signedPdfUrl: string | null = null;
+    let signedPdfPath: string | null = null;
+    if (doc?.file_path && doc.mime_type?.includes("pdf")) {
+      const { data: ws } = await supabase
+        .from("workspaces").select("brand_config")
+        .eq("user_id", r.owner_id).maybeSingle();
+      const brandConfig = ws?.brand_config ?? {};
+      console.log("[submit-signature] brand_config loaded:", ws ? "yes" : "no",
+        "stamp.enabled:", !!(brandConfig as any)?.stamp?.enabled);
+
+      const outPath = `${doc.user_id}/signed/${r.id}.pdf`;
+      try {
+        signedPdfUrl = await buildSignedPdf(
+          supabase, doc.file_path, fieldDefs ?? [], fieldVals, signature_data, outPath, brandConfig,
+        );
+        signedPdfPath = outPath;
+      } catch (e) {
+        console.error("[submit-signature] PDF build/upload failed:", e);
+        return new Response(JSON.stringify({
+          error: "Échec de la génération du PDF signé. Merci de réessayer.",
+          detail: e instanceof Error ? e.message : String(e),
+        }), { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+      }
+    }
+
+    // Only NOW mark the request as signed, with the storage path attached
+    // in the same update so we never have status='signed' without a PDF.
     const { error: upErr } = await supabase
       .from("signature_requests")
       .update({
         signature_data, status: "signed",
         signed_at: new Date().toISOString(), ip_address: ip,
         signed_field_values: fieldVals,
+        signed_pdf_path: signedPdfPath,
       })
       .eq("id", r.id);
     if (upErr) throw upErr;
 
-    const { data: doc } = await supabase
-      .from("documents").select("name, file_path, mime_type, user_id")
-      .eq("id", r.document_id).single();
-
-    let signedPdfUrl: string | null = null;
-    if (doc?.file_path && doc.mime_type?.includes("pdf")) {
-      try {
-        // Fetch owner's brand config (for company stamp)
-        const { data: ws } = await supabase
-          .from("workspaces").select("brand_config")
-          .eq("user_id", r.owner_id).maybeSingle();
-        const brandConfig = ws?.brand_config ?? {};
-        console.log("[submit-signature] brand_config loaded:", ws ? "yes" : "no",
-          "stamp.enabled:", !!(brandConfig as any)?.stamp?.enabled);
-
-        const outPath = `${doc.user_id}/signed/${r.id}.pdf`;
-        signedPdfUrl = await buildSignedPdf(
-          supabase, doc.file_path, fieldDefs ?? [], fieldVals, signature_data, outPath, brandConfig,
-        );
-        await supabase.from("signature_requests")
-          .update({ signed_pdf_path: outPath }).eq("id", r.id);
-      } catch (e) {
-        console.error("[submit-signature] PDF build failed:", e);
-      }
-    }
-
     try {
-      await sendConfirmation(r.signer_email, r.signer_name, doc?.name ?? "your document");
+      await sendConfirmation(r.signer_email, r.signer_name, doc?.name ?? "your document", signedPdfUrl);
     } catch (e) { console.error("Confirmation email failed", e); }
 
     return new Response(JSON.stringify({ ok: true, signed_pdf_url: signedPdfUrl }), {
