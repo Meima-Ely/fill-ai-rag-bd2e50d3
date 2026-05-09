@@ -603,6 +603,11 @@ export type Database = {
           address: string | null
           city: string | null
           company: string | null
+          company_address: string | null
+          company_email: string | null
+          company_legal_rep: string | null
+          company_phone: string | null
+          company_website: string | null
           country: string | null
           created_at: string
           custom_fields: Json
@@ -623,6 +628,11 @@ export type Database = {
           address?: string | null
           city?: string | null
           company?: string | null
+          company_address?: string | null
+          company_email?: string | null
+          company_legal_rep?: string | null
+          company_phone?: string | null
+          company_website?: string | null
           country?: string | null
           created_at?: string
           custom_fields?: Json
@@ -643,6 +653,11 @@ export type Database = {
           address?: string | null
           city?: string | null
           company?: string | null
+          company_address?: string | null
+          company_email?: string | null
+          company_legal_rep?: string | null
+          company_phone?: string | null
+          company_website?: string | null
           country?: string | null
           created_at?: string
           custom_fields?: Json
