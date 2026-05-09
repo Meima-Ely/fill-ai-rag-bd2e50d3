@@ -200,10 +200,13 @@ serve(async (req) => {
       });
     }
 
-    const body = (await req.json()) as FillBody;
-    const { document_id, field_values, flatten = true } = body;
-    if (!document_id || typeof field_values !== "object" || field_values === null) {
-      return json({ error: "document_id et field_values sont requis" }, 400);
+    const body = (await req.json().catch(() => ({}))) as FillBody;
+    const { document_id, flatten = true } = body;
+    let field_values: Record<string, string> = (body.field_values && typeof body.field_values === "object")
+      ? { ...body.field_values }
+      : {};
+    if (!document_id) {
+      return json({ error: "document_id est requis" }, 400);
     }
     const { data: doc, error: docErr } = await supabase
       .from("documents")
@@ -217,6 +220,19 @@ serve(async (req) => {
       .from("document_fields")
       .select("*")
       .eq("document_id", document_id);
+
+    // Auto-fill: when caller provided no values (e.g. MCP agent),
+    // build them from user_profiles + RAG memory.
+    const autoFilled = Object.keys(field_values).length === 0;
+    if (autoFilled && fields && fields.length > 0) {
+      const auto = await autoFillFromProfileAndRag(
+        supabase,
+        userId,
+        fields.map((f: any) => ({ field_name: f.field_name, field_type: f.field_type })),
+      );
+      field_values = auto;
+      console.log("[fill-document] auto-filled", Object.keys(auto).length, "of", fields.length, "fields");
+    }
 
     const { data: fileBlob, error: dlErr } = await supabase.storage
       .from("documents")
