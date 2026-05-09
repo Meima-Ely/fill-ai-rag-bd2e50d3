@@ -202,38 +202,35 @@ async function renderPdf(tpl: TemplateData, brand: BrandConfig, supabase: Return
     // Header band
     page.drawRectangle({ x: 0, y: PAGE_H - HEADER_H, width: PAGE_W, height: HEADER_H, color: primary });
 
-    let textX = MARGIN;
+    const company = brand.company_name || "";
+    const addressLine = brand.address || "";
+    const topPad = 10;
+    let cursorY = PAGE_H - topPad;
+
     if (logoImg && logoDims) {
+      cursorY -= logoDims.h;
       page.drawImage(logoImg, {
-        x: MARGIN,
-        y: PAGE_H - HEADER_H / 2 - logoDims.h / 2,
+        x: (PAGE_W - logoDims.w) / 2,
+        y: cursorY,
         width: logoDims.w,
         height: logoDims.h,
       });
-      textX = MARGIN + logoDims.w + 14;
+      cursorY -= 8;
     }
 
-    const company = brand.company_name || "";
-    const addressLine = brand.address || "";
-    const availTextW = PAGE_W - textX - MARGIN;
     if (company) {
-      page.drawText(truncate(company, bold, 14, availTextW), {
-        x: textX,
-        y: PAGE_H - HEADER_H / 2 + (addressLine ? 4 : -5),
-        size: 14,
-        font: bold,
-        color: white,
-      });
+      const t = truncate(company, bold, 14, MAX_W);
+      const w = bold.widthOfTextAtSize(t, 14);
+      cursorY -= 14;
+      page.drawText(t, { x: (PAGE_W - w) / 2, y: cursorY, size: 14, font: bold, color: white });
+      cursorY -= 4;
     }
+
     if (addressLine) {
-      page.drawText(truncate(addressLine, font, 9, availTextW), {
-        x: textX,
-        y: PAGE_H - HEADER_H / 2 - 11,
-        size: 9,
-        font,
-        color: rgb(1, 1, 1),
-        opacity: 0.85,
-      });
+      const t = truncate(addressLine, font, 9, MAX_W);
+      const w = font.widthOfTextAtSize(t, 9);
+      cursorY -= 11;
+      page.drawText(t, { x: (PAGE_W - w) / 2, y: cursorY, size: 9, font, color: white, opacity: 0.85 });
     }
 
     // Footer
