@@ -9,19 +9,28 @@ const corsHeaders = {
 
 const GATEWAY_URL = "https://connector-gateway.lovable.dev/resend";
 
-async function sendConfirmation(to: string, name: string, docName: string) {
+async function sendConfirmation(to: string, name: string, docName: string, signedUrl: string | null) {
   const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
   const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
   if (!LOVABLE_API_KEY || !RESEND_API_KEY) return;
+  const downloadBtn = signedUrl ? `
+    <div style="text-align:center;margin:24px 0;">
+      <a href="${signedUrl}" style="display:inline-block;background:#0070e8;color:#fff;text-decoration:none;font-weight:600;padding:12px 24px;border-radius:8px;font-size:14px;">
+        Télécharger le document signé
+      </a>
+    </div>
+    <p style="font-size:12px;color:#94a3b8;text-align:center;">Lien valide 7 jours.</p>
+  ` : `<p style="font-size:13px;color:#475569;">Tu recevras une copie signée sous peu.</p>`;
   const html = `
   <div style="font-family:'DM Sans',Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#0F1A23;">
     <div style="text-align:center;margin-bottom:24px;">
       <div style="display:inline-block;background:#0070e8;color:#fff;font-weight:700;padding:8px 16px;border-radius:8px;">FillAI</div>
     </div>
-    <h2>Thanks, ${name}!</h2>
+    <h2>Merci, ${name} !</h2>
     <p style="font-size:14px;line-height:1.6;color:#475569;">
-      Your signature on <strong>${docName}</strong> has been recorded.
+      Ta signature sur <strong>${docName}</strong> a bien été enregistrée.
     </p>
+    ${downloadBtn}
   </div>`;
   await fetch(`${GATEWAY_URL}/emails`, {
     method: "POST",
