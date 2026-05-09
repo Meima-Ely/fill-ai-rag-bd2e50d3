@@ -1,29 +1,67 @@
-## Goal
-Ensure every internship/stage contract template generated via `generate-template` includes both a "Date de début" and "Date de fin" field.
+# Fix duplicate fields on /sign/:token
 
-## Change
-In `supabase/functions/generate-template/index.ts`, after the AI returns the template and after we strip AI-emitted signature fields (and before appending the canonical signature fields), detect internship/stage intent and inject the two date fields if missing.
+## Root cause
 
-### Detection
-Treat the document as an internship contract when any of the following is true:
-- `template_type === "contract"` AND the prompt/title matches `/stage|intern|internship|stagiaire|alternance/i`
-- The system already detects a stage-like contract via the prompt keywords above (case-insensitive, accent-insensitive simple check on prompt + tpl.title).
+`document_fields` contains two sets of rows for templated documents:
 
-### Injection logic
-- Build a normalized set of existing labels (lowercased, trimmed).
-- If no field matches `/date.*d[ée]but|start.*date/i`, push `{ label: "Date de début", type: "date" }`.
-- If no field matches `/date.*fin|end.*date/i`, push `{ label: "Date de fin", type: "date" }`.
-- Insert these BEFORE the two canonical signature fields are appended, so the field order remains: regular fields → mandatory dates → signatures.
+- 8 rows with proper labels (`Nom du stagiaire`, `Date de début`, …) inserted by `generate-template` with `source = 'ai_template'` and `acro_field_name = field_0…field_7`.
+- 8 rows with generic names (`field_0`, `field_1`, …) inserted later by `analyze-document` when the **MCP agent** calls it (`supabase/functions/mcp/index.ts:103`). The AcroForm widgets were created by `generate-template` with internal names `field_${i}`, so analyze-document re-imports them as new rows.
 
-### Prompt hint (defense in depth)
-Append a line to the system prompt: when the document is an internship/stage contract, the AI should already include "Date de début" and "Date de fin" date fields. The post-processing guarantees they exist even if the AI omits them.
+The signing page (`get-signature-request` → `Sign.tsx`) lists every row in `document_fields`, so the user sees both sets.
+
+Confirmed in DB for `document_id = ac9d0853…`: 8 `ai_template` rows at 13:30, then 8 generic rows at 13:36.
+
+## Fix
+
+Make `analyze-document` idempotent: if the document already has `document_fields` rows, don't insert a second set.
+
+### Edit `supabase/functions/analyze-document/index.ts`
+
+Before the AcroForm fast-path insert (around line 178) **and** before the Gemini fallback insert (around line 315), query existing rows:
+
+```ts
+const { count: existingCount } = await supabase
+  .from("document_fields")
+  .select("id", { count: "exact", head: true })
+  .eq("document_id", document_id);
+
+if ((existingCount ?? 0) > 0) {
+  // Document already analyzed (e.g. created via generate-template).
+  // Don't duplicate fields — the existing labels are authoritative.
+  await supabase
+    .from("documents")
+    .update({ status: "ready", pages: pdfPageCount })
+    .eq("id", document_id);
+  return new Response(
+    JSON.stringify({ success: true, pages: pdfPageCount, fields_count: existingCount, source: "existing" }),
+    { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+  );
+}
+```
+
+### One-time cleanup
+
+Delete the orphan generic rows already in the DB:
+
+```sql
+DELETE FROM document_fields
+WHERE field_name ~ '^field_\d+$'
+  AND source IS NULL
+  AND document_id IN (
+    SELECT document_id FROM document_fields
+    WHERE source = 'ai_template'
+  );
+```
+
+Run as a migration so existing stage contracts immediately render correctly.
 
 ## Out of scope
-- No DB schema changes.
-- No UI changes (Create.tsx already renders whatever fields the function returns).
-- No changes to `analyze-document` or `fill-document`.
+
+- No UI changes in `Sign.tsx`.
+- No changes to `generate-template`, `fill-document`, `create-signature-request`, or `mcp`.
 
 ## Verification
-1. Redeploy `generate-template`.
-2. From `/create`: choose "Contrat", prompt "Convention de stage 6 mois marketing", generate. Confirm the rendered PDF shows both `Date de début` and `Date de fin` fields and that `document_fields` rows are inserted with `field_type = 'date'`.
-3. Regression: a non-stage contract prompt (e.g. "NDA mutuel…") does NOT get the dates injected.
+
+1. Open the existing stage contract `/sign/<token>` — only 8 properly-labeled fields appear.
+2. Trigger MCP `analyze_document` again on the same doc — response says `source: "existing"`, no new rows.
+3. Upload a fresh flat PDF (no templating) — analyze-document still inserts fields normally (first run).
