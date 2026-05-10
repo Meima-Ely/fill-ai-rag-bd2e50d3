@@ -57,7 +57,8 @@ function matchProfileValue(fieldName: string, profile: ProfileRow): string | nul
   if (has("siret")) return v("siret");
   if (has("vat", "tva")) return v("tva_number");
   if (has("iban")) return v("iban");
-  if (has("representant legal", "legal representative", "legal rep")) {
+  if (has("cachet")) return v("company");
+  if (has("representant")) {
     const rep = v("company_legal_rep");
     if (rep) return rep;
     const f = v("first_name"); const l = v("last_name");
