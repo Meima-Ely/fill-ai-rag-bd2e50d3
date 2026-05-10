@@ -144,6 +144,7 @@ export type Database = {
           fields_total: number
           file_path: string
           id: string
+          idempotency_key: string | null
           mime_type: string
           name: string
           pages: number | null
@@ -159,6 +160,7 @@ export type Database = {
           fields_total?: number
           file_path: string
           id?: string
+          idempotency_key?: string | null
           mime_type: string
           name: string
           pages?: number | null
@@ -174,6 +176,7 @@ export type Database = {
           fields_total?: number
           file_path?: string
           id?: string
+          idempotency_key?: string | null
           mime_type?: string
           name?: string
           pages?: number | null
