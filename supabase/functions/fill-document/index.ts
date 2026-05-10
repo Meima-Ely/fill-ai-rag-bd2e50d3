@@ -41,6 +41,82 @@ type ProfileRow = Record<string, unknown> & {
   custom_fields?: Record<string, string> | null;
 };
 
+function pickOption(options: string[], predicate: (norm: string) => boolean): string | null {
+  for (const o of options) {
+    if (predicate(normalizeName(o))) return o;
+  }
+  return null;
+}
+
+function matchProfileChoice(
+  fieldName: string,
+  options: string[],
+  profile: ProfileRow,
+): string | null {
+  if (!options || options.length === 0) return null;
+  const n = normalizeName(fieldName);
+  const has = (...terms: string[]) => terms.some((t) => n.includes(t));
+  const cf = (profile?.custom_fields ?? {}) as Record<string, string>;
+  const cfNorm: Record<string, string> = {};
+  for (const [k, v] of Object.entries(cf)) {
+    if (typeof v === "string" && v) cfNorm[normalizeName(k)] = v;
+  }
+
+  // Gender / civility
+  if (has("gender", "genre", "sexe", "civilite", "civility", "title", "salutation")) {
+    const raw = (cfNorm["gender"] ?? cfNorm["genre"] ?? cfNorm["sexe"] ??
+      cfNorm["civilite"] ?? cfNorm["civility"] ?? cfNorm["title"] ?? "").toString();
+    const r = normalizeName(raw);
+    if (r) {
+      const isMale = /^(m|mr|mister|monsieur|male|homme|h)$/.test(r) || r.startsWith("m ");
+      const isFemale = /^(f|mme|mrs|miss|ms|madame|mademoiselle|female|femme)$/.test(r);
+      if (isMale) {
+        const hit = pickOption(options, (o) =>
+          /^(m|mr|monsieur|male|homme|h)$/.test(o) || o.startsWith("m"));
+        if (hit) return hit;
+      }
+      if (isFemale) {
+        const hit = pickOption(options, (o) =>
+          /^(f|mme|mrs|miss|ms|madame|female|femme)/.test(o));
+        if (hit) return hit;
+      }
+      // Direct option match by name
+      const direct = pickOption(options, (o) => o === r);
+      if (direct) return direct;
+    }
+  }
+
+  // Country / language → match profile.country
+  if (has("country", "pays", "nationality", "nationalite")) {
+    const c = profile?.["country"];
+    if (typeof c === "string" && c.trim()) {
+      const cn = normalizeName(c);
+      const hit = pickOption(options, (o) => o === cn || o.includes(cn) || cn.includes(o));
+      if (hit) return hit;
+    }
+  }
+
+  // Generic: custom_fields key matches field name, value matches an option
+  const cfVal = cfNorm[n];
+  if (cfVal) {
+    const cv = normalizeName(cfVal);
+    const hit = pickOption(options, (o) => o === cv);
+    if (hit) return hit;
+  }
+
+  // Yes/No checkboxes (options like ["yes","no"]) with truthy/falsy custom_fields entry
+  const isYesNo = options.length === 2 &&
+    options.every((o) => /^(yes|no|oui|non|true|false|on|off)$/.test(normalizeName(o)));
+  if (isYesNo && cfVal) {
+    const truthy = /^(true|1|yes|oui|on|y)$/.test(normalizeName(cfVal));
+    const want = truthy ? /^(yes|oui|true|on)$/ : /^(no|non|false|off)$/;
+    const hit = pickOption(options, (o) => want.test(o));
+    if (hit) return hit;
+  }
+
+  return null;
+}
+
 function matchProfileValue(fieldName: string, profile: ProfileRow): string | null {
   const n = normalizeName(fieldName);
   const has = (...terms: string[]) => terms.some((t) => n.includes(t));
