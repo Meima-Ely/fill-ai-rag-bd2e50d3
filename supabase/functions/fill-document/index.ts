@@ -41,6 +41,82 @@ type ProfileRow = Record<string, unknown> & {
   custom_fields?: Record<string, string> | null;
 };
 
+function pickOption(options: string[], predicate: (norm: string) => boolean): string | null {
+  for (const o of options) {
+    if (predicate(normalizeName(o))) return o;
+  }
+  return null;
+}
+
+function matchProfileChoice(
+  fieldName: string,
+  options: string[],
+  profile: ProfileRow,
+): string | null {
+  if (!options || options.length === 0) return null;
+  const n = normalizeName(fieldName);
+  const has = (...terms: string[]) => terms.some((t) => n.includes(t));
+  const cf = (profile?.custom_fields ?? {}) as Record<string, string>;
+  const cfNorm: Record<string, string> = {};
+  for (const [k, v] of Object.entries(cf)) {
+    if (typeof v === "string" && v) cfNorm[normalizeName(k)] = v;
+  }
+
+  // Gender / civility
+  if (has("gender", "genre", "sexe", "civilite", "civility", "title", "salutation")) {
+    const raw = (cfNorm["gender"] ?? cfNorm["genre"] ?? cfNorm["sexe"] ??
+      cfNorm["civilite"] ?? cfNorm["civility"] ?? cfNorm["title"] ?? "").toString();
+    const r = normalizeName(raw);
+    if (r) {
+      const isMale = /^(m|mr|mister|monsieur|male|homme|h)$/.test(r) || r.startsWith("m ");
+      const isFemale = /^(f|mme|mrs|miss|ms|madame|mademoiselle|female|femme)$/.test(r);
+      if (isMale) {
+        const hit = pickOption(options, (o) =>
+          /^(m|mr|monsieur|male|homme|h)$/.test(o) || o.startsWith("m"));
+        if (hit) return hit;
+      }
+      if (isFemale) {
+        const hit = pickOption(options, (o) =>
+          /^(f|mme|mrs|miss|ms|madame|female|femme)/.test(o));
+        if (hit) return hit;
+      }
+      // Direct option match by name
+      const direct = pickOption(options, (o) => o === r);
+      if (direct) return direct;
+    }
+  }
+
+  // Country / language → match profile.country
+  if (has("country", "pays", "nationality", "nationalite")) {
+    const c = profile?.["country"];
+    if (typeof c === "string" && c.trim()) {
+      const cn = normalizeName(c);
+      const hit = pickOption(options, (o) => o === cn || o.includes(cn) || cn.includes(o));
+      if (hit) return hit;
+    }
+  }
+
+  // Generic: custom_fields key matches field name, value matches an option
+  const cfVal = cfNorm[n];
+  if (cfVal) {
+    const cv = normalizeName(cfVal);
+    const hit = pickOption(options, (o) => o === cv);
+    if (hit) return hit;
+  }
+
+  // Yes/No checkboxes (options like ["yes","no"]) with truthy/falsy custom_fields entry
+  const isYesNo = options.length === 2 &&
+    options.every((o) => /^(yes|no|oui|non|true|false|on|off)$/.test(normalizeName(o)));
+  if (isYesNo && cfVal) {
+    const truthy = /^(true|1|yes|oui|on|y)$/.test(normalizeName(cfVal));
+    const want = truthy ? /^(yes|oui|true|on)$/ : /^(no|non|false|off)$/;
+    const hit = pickOption(options, (o) => want.test(o));
+    if (hit) return hit;
+  }
+
+  return null;
+}
+
 function matchProfileValue(fieldName: string, profile: ProfileRow): string | null {
   const n = normalizeName(fieldName);
   const has = (...terms: string[]) => terms.some((t) => n.includes(t));
@@ -87,7 +163,7 @@ function matchProfileValue(fieldName: string, profile: ProfileRow): string | nul
 async function autoFillFromProfileAndRag(
   supabase: ReturnType<typeof createClient>,
   userId: string,
-  fields: Array<{ field_name: string; field_type?: string }>,
+  fields: Array<{ field_name: string; field_type?: string; options?: string[] }>,
 ): Promise<Record<string, string>> {
   const result: Record<string, string> = {};
   if (!fields.length) return result;
@@ -98,11 +174,26 @@ async function autoFillFromProfileAndRag(
     .eq("user_id", userId)
     .maybeSingle();
 
-  const unresolved: string[] = [];
+  const unresolved: Array<{ field_name: string; field_type?: string; options?: string[] }> = [];
   for (const f of fields) {
-    const direct = profile ? matchProfileValue(f.field_name, profile as ProfileRow) : null;
-    if (direct) result[f.field_name] = direct;
-    else unresolved.push(f.field_name);
+    const isChoice = f.options && f.options.length > 0;
+    let value: string | null = null;
+    if (profile) {
+      if (isChoice) {
+        value = matchProfileChoice(f.field_name, f.options!, profile as ProfileRow);
+      }
+      if (!value && (f.field_type === "text" || !isChoice)) {
+        value = matchProfileValue(f.field_name, profile as ProfileRow);
+        // For choice fields with text-style profile match, validate against options.
+        if (value && isChoice) {
+          const norm = normalizeName(value);
+          const hit = f.options!.find((o) => normalizeName(o) === norm);
+          value = hit ?? null;
+        }
+      }
+    }
+    if (value) result[f.field_name] = value;
+    else unresolved.push(f);
   }
 
   if (unresolved.length === 0 || !LOVABLE_API_KEY) return result;
@@ -121,7 +212,18 @@ async function autoFillFromProfileAndRag(
         .map(([k, v]) => `${k}: ${v}`)
         .join("\n")
     : "";
+  const cfSnapshot = profile && (profile as any).custom_fields
+    ? Object.entries((profile as any).custom_fields)
+        .filter(([_, v]) => typeof v === "string" && v)
+        .map(([k, v]) => `${k}: ${v}`)
+        .join("\n")
+    : "";
   const ragText = (chunks ?? []).map((c: any) => c.content).join("\n---\n").slice(0, 12000);
+
+  const fieldsDescription = unresolved.map((f) => {
+    const opts = f.options && f.options.length > 0 ? ` options=[${f.options.map((o) => JSON.stringify(o)).join(", ")}]` : "";
+    return `- ${f.field_name} (type=${f.field_type ?? "text"}${opts})`;
+  }).join("\n");
 
   try {
     const aiResp = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
@@ -130,8 +232,8 @@ async function autoFillFromProfileAndRag(
       body: JSON.stringify({
         model: "google/gemini-2.5-flash",
         messages: [
-          { role: "system", content: "Extract values for the requested form fields from the user's profile and memory. Return only fields you can fill confidently. Leave others out." },
-          { role: "user", content: `Profile:\n${profileSnapshot || "(none)"}\n\nMemory:\n${ragText || "(none)"}\n\nFields to fill: ${unresolved.join(", ")}` },
+          { role: "system", content: "Extract values for the requested form fields from the user's profile, custom fields, and memory. For radio/checkbox/dropdown fields, the value MUST be EXACTLY one of the listed options (copy verbatim). Omit any field you can't fill confidently." },
+          { role: "user", content: `Profile:\n${profileSnapshot || "(none)"}\n\nCustom fields:\n${cfSnapshot || "(none)"}\n\nMemory:\n${ragText || "(none)"}\n\nFields to fill:\n${fieldsDescription}` },
         ],
         tools: [{
           type: "function",
@@ -164,8 +266,16 @@ async function autoFillFromProfileAndRag(
       const args = j.choices?.[0]?.message?.tool_calls?.[0]?.function?.arguments;
       if (args) {
         const parsed = JSON.parse(args);
+        const optionsByName = new Map<string, string[]>();
+        for (const u of unresolved) if (u.options && u.options.length) optionsByName.set(u.field_name, u.options);
         for (const item of parsed.values ?? []) {
-          if (item.field_name && item.value && !result[item.field_name]) {
+          if (!item.field_name || item.value == null || result[item.field_name]) continue;
+          const opts = optionsByName.get(item.field_name);
+          if (opts) {
+            const norm = normalizeName(String(item.value));
+            const canonical = opts.find((o) => normalizeName(o) === norm);
+            if (canonical) result[item.field_name] = canonical;
+          } else {
             result[item.field_name] = String(item.value);
           }
         }
@@ -233,19 +343,8 @@ serve(async (req) => {
       .select("*")
       .eq("document_id", document_id);
 
-    // Auto-fill: when caller provided no values (e.g. MCP agent),
-    // build them from user_profiles + RAG memory.
-    const autoFilled = Object.keys(field_values).length === 0;
-    if (autoFilled && fields && fields.length > 0) {
-      const auto = await autoFillFromProfileAndRag(
-        supabase,
-        userId,
-        fields.map((f: any) => ({ field_name: f.field_name, field_type: f.field_type })),
-      );
-      field_values = auto;
-      console.log("[fill-document] auto-filled", Object.keys(auto).length, "of", fields.length, "fields");
-    }
-
+    // Download + load PDF early so we can read AcroForm option lists
+    // before running profile/RAG auto-fill.
     const { data: fileBlob, error: dlErr } = await supabase.storage
       .from("documents")
       .download(doc.file_path);
@@ -261,6 +360,43 @@ serve(async (req) => {
 
     const helv = await pdf.embedFont(StandardFonts.Helvetica);
     const pages = pdf.getPages();
+
+    // Build map of acro field name → { type, options } for choice fields.
+    const acroMeta = new Map<string, { type: string; options: string[] }>();
+    try {
+      const formForMeta = pdf.getForm();
+      for (const ff of formForMeta.getFields()) {
+        const ctor = ff.constructor.name;
+        let type = "text";
+        let options: string[] = [];
+        try {
+          if (ctor === "PDFCheckBox") { type = "checkbox"; options = ["yes", "no"]; }
+          else if (ctor === "PDFRadioGroup") { type = "radio"; options = formForMeta.getRadioGroup(ff.getName()).getOptions() ?? []; }
+          else if (ctor === "PDFDropdown") { type = "dropdown"; options = formForMeta.getDropdown(ff.getName()).getOptions() ?? []; }
+          else if (ctor === "PDFOptionList") { type = "dropdown"; options = (ff as any).getOptions?.() ?? []; }
+        } catch (_) {}
+        acroMeta.set(ff.getName(), { type, options });
+      }
+    } catch (_) {}
+
+    // Auto-fill: when caller provided no values (e.g. MCP agent),
+    // build them from user_profiles + RAG memory, with PDF option awareness.
+    const autoFilled = Object.keys(field_values).length === 0;
+    if (autoFilled && fields && fields.length > 0) {
+      const enriched = fields.map((f: any) => {
+        const meta = (f.acro_field_name && acroMeta.get(f.acro_field_name))
+          ?? acroMeta.get(f.field_name);
+        return {
+          field_name: f.field_name,
+          field_type: meta?.type ?? f.field_type,
+          options: meta?.options && meta.options.length > 0 ? meta.options : undefined,
+        };
+      });
+      const auto = await autoFillFromProfileAndRag(supabase, userId, enriched);
+      field_values = auto;
+      console.log("[fill-document] auto-filled", Object.keys(auto).length, "of", fields.length, "fields");
+    }
+
     let acroFilled = 0;
     let hasAcroForm = false;
     let acroTotal = 0;
