@@ -105,7 +105,10 @@ async function fillFields(
         const ctor = f.constructor.name;
         // Use instanceof first (reliable), fallback to constructor name
         if (f instanceof PDFTextField || ctor === "PDFTextField" || ctor.includes("Text")) {
-          form.getTextField(name).setText(value); acroFilled++;
+          const tf = form.getTextField(name);
+          tf.setText(value);
+          try { tf.setFontSize(10); } catch (_) {}
+          acroFilled++;
         } else if (f instanceof PDFCheckBox || ctor === "PDFCheckBox" || ctor.includes("Check")) {
           const cb = form.getCheckBox(name);
           const v = value.toLowerCase();
