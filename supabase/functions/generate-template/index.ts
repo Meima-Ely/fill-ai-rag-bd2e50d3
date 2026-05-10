@@ -507,8 +507,32 @@ Deno.serve(async (req) => {
       status: "ready",
       fields_total: fieldMeta.length,
       fields_filled: 0,
+      idempotency_key: idempotencyKey,
     });
-    if (docErr) return json({ error: "Échec de l\'insertion en base : " + docErr.message }, 500);
+    if (docErr) {
+      // Race: another concurrent request inserted the same idempotency_key first.
+      if ((docErr as any).code === "23505") {
+        const { data: winner } = await supabase
+          .from("documents")
+          .select("id, name, file_path")
+          .eq("user_id", userId)
+          .eq("idempotency_key", idempotencyKey)
+          .maybeSingle();
+        if (winner) {
+          const { data: signedWin } = await supabase.storage
+            .from("documents")
+            .createSignedUrl(winner.file_path, 60 * 60);
+          return json({
+            document_id: winner.id,
+            file_path: winner.file_path,
+            signed_url: signedWin?.signedUrl ?? null,
+            title: winner.name,
+            idempotent: true,
+          });
+        }
+      }
+      return json({ error: "Échec de l\'insertion en base : " + docErr.message }, 500);
+    }
 
     if (fieldMeta.length > 0) {
       const rows = fieldMeta.map((f) => ({
