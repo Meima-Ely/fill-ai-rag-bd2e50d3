@@ -1,61 +1,59 @@
-# Prevent duplicate documents from `create_and_send_contract`
+# Pre-fill company fields for all document types
 
-## Findings
+## Problem
 
-I audited every code path that could create a document:
+`create-signature-request` already calls `fill-document` before sending the email, and `fill-document` auto-fills from `user_profiles` when the caller provides no `field_values` (the MCP path). The matcher in `supabase/functions/fill-document/index.ts` (`matchProfileValue`, lines ~44-84) already covers most company labels, but two of the labels the user listed are NOT matched today:
 
-- **Only `generate-template`** ever inserts into the `documents` table (verified via repo-wide search). `create-signature-request` does **not** call `generate-template`. It only calls `fill-document`, which updates fields on an existing document and never creates one.
-- `create_and_send_contract` in `mcp/index.ts` calls `generate-template` exactly once and then `create-signature-request` exactly once. So a single MCP invocation produces a single document.
-- Recent DB rows confirm this: each test run produced one document per `template_type`, no in-burst duplicates from a single call.
+- **"Cachet" / "Cachet Entreprise"** — never matched. Falls through to `null`, so the company name is not stamped in.
+- **"Représentant" / "Représentant Entreprise"** — only matched when the label contains the word *legal* (`"representant legal"`). Bare "Représentant" returns `null`.
 
-So the edge functions themselves are not creating duplicates per call. The duplicates the user is seeing come from **the MCP tool being invoked more than once** by the n8n agent (gpt-4o-mini commonly retries tool calls when a response is slow, when it doesn't immediately see the expected fields in the result, or when it loops the agent step). Today nothing protects us against that — every retry runs the full generation again.
+The other labels already work via existing rules:
+- "Nom entreprise" / "Société" → `company` ✓
+- "Adresse entreprise" → `company_address` ✓ (via `address` + `isCompany`)
+- "SIRET" → `siret` ✓
+- "Email entreprise" → `company_email` ✓ (via `email` + `isCompany`)
+- "Site web" → `company_website` ✓
 
-The fix: make `generate-template` idempotent so any retry of `create_and_send_contract` (whether from n8n, an agent loop, or a network retry) returns the existing document instead of creating a new one.
+This logic runs for every template type (contract, invoice, letter, nda, quote) — it's template-agnostic, driven by field labels — so fixing the matcher fixes all types at once.
 
-## Plan
+## Change
 
-### 1. Add an idempotency key to `generate-template`
+Single edit to `supabase/functions/fill-document/index.ts`, inside `matchProfileValue`:
 
-In `supabase/functions/generate-template/index.ts`:
+1. Add a `cachet` rule near the top of the company branch:
+   ```ts
+   if (has("cachet")) return v("company");
+   ```
+   Catches "Cachet", "Cachet Entreprise", "Cachet de l'entreprise", etc. → returns `user_profiles.company`.
 
-- Accept an optional `idempotency_key: string` in the request body (also read `Idempotency-Key` header as a fallback).
-- If not provided, derive a stable one server-side from `sha256(user_id + template_type + normalized(prompt) + normalized(details))`. This makes the same prompt from the same user idempotent within a short window even when the caller forgets to pass a key.
-- Before doing any AI work / PDF rendering / storage upload:
-  - Look up `documents` for `(user_id, idempotency_key)` created in the last 10 minutes.
-  - If found, short-circuit: return the existing `document_id`, `title`, `file_path`, and a fresh signed URL. Do **not** call the AI, do **not** re-render the PDF, do **not** increment quota.
-- On successful creation, persist the key on the row.
+2. Loosen the legal-rep rule so bare "Représentant" / "Représentant Entreprise" also resolves:
+   ```ts
+   if (has("representant")) {
+     const rep = v("company_legal_rep");
+     if (rep) return rep;
+     const f = v("first_name"); const l = v("last_name");
+     return [f, l].filter(Boolean).join(" ") || null;
+   }
+   ```
+   (Replaces the existing `"representant legal" / "legal representative" / "legal rep"` rule — the broader term still catches the legal variants.)
 
-### 2. Storage column for the key
+No other matcher rules change. Order is preserved so "représentant" is tested before generic name rules and the cachet rule before the generic company rule.
 
-New migration: add `idempotency_key text` to `public.documents` plus a partial unique index:
+## Why this is enough
 
-```sql
-alter table public.documents add column if not exists idempotency_key text;
-create unique index if not exists documents_user_idem_key
-  on public.documents (user_id, idempotency_key)
-  where idempotency_key is not null;
-```
+- `autoFillFromProfileAndRag` runs once per `fill-document` call and is invoked by `create-signature-request` whenever the document still has unfilled fields, regardless of `template_type`. The MCP `create_and_send_contract` path always hits it (it never sends `field_values`).
+- The matcher works on field **labels** (normalised), and `generate-template` writes the same French labels for all four template types, so the same rules apply to invoice/letter/nda/quote with no per-type branching.
+- Signature-type fields (the actual hand-drawn signature widgets) are filled separately by the signer in `submit-signature` — adding text matches doesn't disturb that flow because text values only get written into AcroForm text fields.
 
-The unique index turns a race (two concurrent retries) into a single insert + one collision that we catch and resolve to the winning row.
+## Verification
 
-### 3. Pass the key from the MCP tool
-
-In `supabase/functions/mcp/index.ts`, inside `create_and_send_contract`:
-
-- Compute `idempotency_key = sha256(user_id + template_type + prompt + signer_email)` and pass it to `generate-template`.
-- This guarantees that if the agent retries the same `create_and_send_contract` call, it resolves to the same document, and `create-signature-request` is then called against that single document.
-
-Optionally also dedupe the signature-request side: if a `pending` `signature_requests` row already exists for `(document_id, signer_email)`, return the existing `sign_url` instead of creating a second token + sending a second email. This prevents the recipient from receiving two emails when the agent retries.
-
-### 4. Verify
-
-- Call `create_and_send_contract` twice in quick succession with identical args via `curl_edge_functions` against the MCP endpoint and confirm:
-  - `documents` table grows by exactly 1.
-  - Both responses return the same `document_id` and `sign_url`.
-  - Only one signature email is logged in `email_send_log`.
+1. Deploy `fill-document`.
+2. Via MCP, call `create_and_send_contract` for each of `contract`, `invoice`, `letter`, `nda`, `quote` using a test user whose `user_profiles` row has `company`, `company_legal_rep`, `company_address`, `siret`, `company_email`, `company_website` populated.
+3. Open each generated signed URL and confirm the company-side fields (Cachet, Représentant, Nom entreprise / Société, Adresse entreprise, SIRET, Email entreprise, Site web) are pre-filled. Personal/signer fields should still be empty for the signer to fill.
+4. Check `fill-document` logs — `auto-filled N of M fields` should now include the previously unmatched company labels.
 
 ## Out of scope
 
+- No DB migration, no schema changes.
+- No changes to `generate-template`, `create-signature-request`, `submit-signature`, or the MCP server.
 - No UI changes.
-- No change to `fill-document`, `submit-signature`, or any other function.
-- Quota counter only increments on real (non-deduped) creations.
