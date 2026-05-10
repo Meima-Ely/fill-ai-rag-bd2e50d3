@@ -1,59 +1,41 @@
-# Pre-fill company fields for all document types
+## Goal
 
-## Problem
+Make text values written into PDFs by `submit-signature` and `fill-document` render at a natural body-text size (10–11pt) instead of the oversized default that pdf-lib's `setText()` produces or that the rect-height heuristic produces.
 
-`create-signature-request` already calls `fill-document` before sending the email, and `fill-document` auto-fills from `user_profiles` when the caller provides no `field_values` (the MCP path). The matcher in `supabase/functions/fill-document/index.ts` (`matchProfileValue`, lines ~44-84) already covers most company labels, but two of the labels the user listed are NOT matched today:
+## Current behavior
 
-- **"Cachet" / "Cachet Entreprise"** — never matched. Falls through to `null`, so the company name is not stamped in.
-- **"Représentant" / "Représentant Entreprise"** — only matched when the label contains the word *legal* (`"representant legal"`). Bare "Représentant" returns `null`.
+Both functions write text in two paths:
 
-The other labels already work via existing rules:
-- "Nom entreprise" / "Société" → `company` ✓
-- "Adresse entreprise" → `company_address` ✓ (via `address` + `isCompany`)
-- "SIRET" → `siret` ✓
-- "Email entreprise" → `company_email` ✓ (via `email` + `isCompany`)
-- "Site web" → `company_website` ✓
-
-This logic runs for every template type (contract, invoice, letter, nda, quote) — it's template-agnostic, driven by field labels — so fixing the matcher fixes all types at once.
+1. **AcroForm path** — `form.getTextField(name).setText(value)`. pdf-lib then renders the field using its DA (default appearance). When the original PDF's DA has `/Tf 0 Tf` (auto-size) or no DA, pdf-lib auto-sizes the text to the widget height, which on tall fields produces 14–20pt text that looks oversized vs. surrounding body copy.
+2. **Widget-overlay path** (used when `setText` fails or AcroForm is absent) — computes `fontSize = max(8, min(12, rect.height * 0.7))`. On a 22-px-tall field that yields ~12pt; on tall labelled boxes, still capped at 12.
 
 ## Change
 
-Single edit to `supabase/functions/fill-document/index.ts`, inside `matchProfileValue`:
+Single, contained edit per file — text-field rendering only. Signature drawing, dates inside signature stamps, and fallback "no-widget" body layout are untouched.
 
-1. Add a `cachet` rule near the top of the company branch:
-   ```ts
-   if (has("cachet")) return v("company");
-   ```
-   Catches "Cachet", "Cachet Entreprise", "Cachet de l'entreprise", etc. → returns `user_profiles.company`.
+### `supabase/functions/submit-signature/index.ts`
 
-2. Loosen the legal-rep rule so bare "Représentant" / "Représentant Entreprise" also resolves:
-   ```ts
-   if (has("representant")) {
-     const rep = v("company_legal_rep");
-     if (rep) return rep;
-     const f = v("first_name"); const l = v("last_name");
-     return [f, l].filter(Boolean).join(" ") || null;
-   }
-   ```
-   (Replaces the existing `"representant legal" / "legal representative" / "legal rep"` rule — the broader term still catches the legal variants.)
+- After every successful `form.getTextField(name).setText(value)` (the three call sites around lines 108, 121, and any sibling), also call `form.getTextField(name).setFontSize(10)`. Wrap in try/catch so it can't break a successful fill.
+- In the widget-overlay branch (line ~167), replace `Math.max(8, Math.min(12, rect.height * 0.7))` with `Math.max(9, Math.min(11, rect.height * 0.55))`. Keep the y-centering and the ellipsis truncation as-is.
 
-No other matcher rules change. Order is preserved so "représentant" is tested before generic name rules and the cachet rule before the generic company rule.
+### `supabase/functions/fill-document/index.ts`
 
-## Why this is enough
+- After the `form.getTextField(name).setText(value)` at line 360, call `form.getTextField(name).setFontSize(10)` (try/catch).
+- In the widget-overlay branch (line ~427), apply the same clamp change: `Math.max(9, Math.min(11, rect.height * 0.55))`.
 
-- `autoFillFromProfileAndRag` runs once per `fill-document` call and is invoked by `create-signature-request` whenever the document still has unfilled fields, regardless of `template_type`. The MCP `create_and_send_contract` path always hits it (it never sends `field_values`).
-- The matcher works on field **labels** (normalised), and `generate-template` writes the same French labels for all four template types, so the same rules apply to invoice/letter/nda/quote with no per-type branching.
-- Signature-type fields (the actual hand-drawn signature widgets) are filled separately by the signer in `submit-signature` — adding text matches doesn't disturb that flow because text values only get written into AcroForm text fields.
+## Why 10pt as the AcroForm size
 
-## Verification
-
-1. Deploy `fill-document`.
-2. Via MCP, call `create_and_send_contract` for each of `contract`, `invoice`, `letter`, `nda`, `quote` using a test user whose `user_profiles` row has `company`, `company_legal_rep`, `company_address`, `siret`, `company_email`, `company_website` populated.
-3. Open each generated signed URL and confirm the company-side fields (Cachet, Représentant, Nom entreprise / Société, Adresse entreprise, SIRET, Email entreprise, Site web) are pre-filled. Personal/signer fields should still be empty for the signer to fill.
-4. Check `fill-document` logs — `auto-filled N of M fields` should now include the previously unmatched company labels.
+pdf-lib's `PDFTextField.setFontSize(n)` rewrites the field's `/DA` to `/Helv n Tf 0 g`, which both fixes the rendered size and disables auto-sizing. 10pt matches typical body text in business PDFs (invoices, NDAs, letters, quotes) generated by `generate-template`, which uses 10–11pt. Using a fixed 10pt avoids the per-field height heuristic entirely for AcroForm — the engine handles centering inside the widget.
 
 ## Out of scope
 
-- No DB migration, no schema changes.
-- No changes to `generate-template`, `create-signature-request`, `submit-signature`, or the MCP server.
-- No UI changes.
+- No changes to signature image rendering, date stamps, or audit overlays.
+- No changes to checkbox/dropdown/radio handling.
+- No changes to `generate-template` (its body sizes are already 10–11pt).
+- No DB or schema changes.
+
+## Verification
+
+1. Deploy `submit-signature` and `fill-document`.
+2. Trigger MCP `create_and_send_contract` for `invoice` and `nda` with a profile that pre-fills company fields → open signed URL, confirm pre-filled text (Cachet, Représentant, SIRET, etc.) renders at body-copy size and is visually consistent across short and tall fields.
+3. Submit a signature on the public page with one short field ("Jean") and one long field (full address) → confirm both look natural, with the long one truncated by the existing ellipsis logic rather than shrunk further.
