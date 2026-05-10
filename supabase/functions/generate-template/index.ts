@@ -429,8 +429,21 @@ Deno.serve(async (req) => {
       if (!hasEnd) tpl.fields.push({ label: "Date de fin", type: "date" });
     }
 
-    tpl.fields.push({ label: "Signature Stagiaire", type: "signature" });
-    tpl.fields.push({ label: "Cachet Entreprise", type: "signature" });
+    // Append context-appropriate signature fields based on template_type
+    const signatureLabels: string[] = (() => {
+      const t = String(template_type).toLowerCase();
+      if (t === "contract" && isStage) return ["Signature Stagiaire", "Cachet Entreprise"];
+      if (t === "contract") return ["Signature Partie 1", "Signature Partie 2"];
+      if (t === "nda") return ["Signature Partie 1", "Signature Partie 2"];
+      if (t === "invoice" || t === "quote" || t === "devis" || t === "facture") {
+        return ["Signature Client", "Cachet Entreprise"];
+      }
+      if (t === "letter" || t === "lettre") return ["Signature"];
+      return ["Signature", "Cachet"];
+    })();
+    for (const label of signatureLabels) {
+      tpl.fields.push({ label, type: "signature" });
+    }
 
     const { bytes, fieldMeta } = await renderPdf(tpl, brand, supabase);
     console.log("[generate-template] final fields:", fieldMeta.map((f) => `${f.name}=${f.label}(${f.type})`).join(", "));
@@ -464,7 +477,7 @@ Deno.serve(async (req) => {
         acro_field_name: f.name,
         field_type: f.type === "date" ? "date" : f.type === "signature" ? "signature" : "text",
         page_number: 1,
-        required: /signature stagiaire/i.test(f.label),
+        required: f.type === "signature" && /^signature/i.test(f.label),
         source: "ai_template",
       }));
       const { error: fErr } = await supabase.from("document_fields").insert(rows);
