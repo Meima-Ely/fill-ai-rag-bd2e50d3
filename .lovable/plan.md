@@ -1,90 +1,53 @@
-## Goal
+## Test results
 
-Expose a single MCP tool `create_and_send_contract` so n8n agents (gpt-4o-mini via OpenRouter) can generate a contract and send it for signature in one call, instead of orchestrating two tools.
+I tested `generate-template` for all four types. All four returned 200, generated French content, and produced fillable PDFs. **Issues found:**
 
-## Changes
+| Type | Title | Body fields | Problem |
+|---|---|---|---|
+| invoice | "Facture de Prestation de Services" | Nom Client, Adresse, N° Facture, Date émission, N° TVA | Signature labels wrong |
+| letter | "Lettre de Recommandation Professionnelle" | Nom signataire, Poste, Entreprise, **"Date de début house"**, **"Date de fin house"** | Garbage AI date labels + wrong signature labels |
+| nda | "Accord de Confidentialité Mutuel (NDA)" | Raison sociale 1, Raison sociale 2, Date d'effet, Objet | Only 1 signature pair for a *mutual* NDA + wrong labels |
+| quote | "Devis - Refonte Site E-commerce..." | Nom signataire, Titre, Date acceptation | Wrong signature labels |
 
-### 1. `supabase/functions/generate-template/index.ts`
-Switch auth to the shared `resolveCallerUser` helper so it accepts the service-role + `x-internal-user-id` path used by the `mcp` function (currently it only accepts a user JWT, which breaks `fai_…` MCP tokens).
+**Root cause:** `generate-template/index.ts` unconditionally appends two signature fields hardcoded as `"Signature Stagiaire"` and `"Cachet Entreprise"` (lines ~340-341). Those labels only make sense for an internship contract, not for invoice/letter/nda/quote.
 
-- Replace the manual `Authorization` / `supabase.auth.getUser()` block with:
-  ```ts
-  const { resolveCallerUser } = await import("../_shared/auth.ts");
-  const auth = await resolveCallerUser(req, corsHeaders);
-  if (!auth.ok) return auth.response;
-  const userId = auth.userId;
-  ```
-- Add `x-internal-user-id` to the function's CORS `Access-Control-Allow-Headers`.
-- No behavior change for normal user-JWT callers.
+The "Date de début house" / "Date de fin house" in the letter is an AI artifact (the user prompt mentions "stagiaire en marketing" so the model invented French/English mashup labels). Not a code bug — it would self-correct with a clearer prompt — so I'll leave the AI prompting as-is unless you want a stricter system prompt.
 
-### 2. `supabase/config.toml`
-No change needed — `generate-template` keeps `verify_jwt` default; auth is still validated in code.
+## Fix plan
 
-### 3. `supabase/functions/mcp/index.ts`
-Register a new tool inside `buildServer`:
+Single file change: `supabase/functions/generate-template/index.ts`.
 
+### 1. Replace hardcoded signature labels with per-type defaults
+
+Replace this block:
 ```ts
-server.tool("create_and_send_contract", {
-  description:
-    "Generate a contract from a prompt and immediately send it for e-signature. Returns the public sign URL.",
-  inputSchema: {
-    type: "object",
-    properties: {
-      template_type: { type: "string", description: "e.g. 'contract', 'nda', 'quote'" },
-      prompt:        { type: "string", description: "Natural-language description of the contract" },
-      signer_name:   { type: "string" },
-      signer_email:  { type: "string" },
-      message:       { type: "string", description: "Optional message to the signer" },
-    },
-    required: ["template_type", "prompt", "signer_name", "signer_email"],
-  },
-  handler: async (args) => {
-    // 1. Generate the document
-    const gen = await invokeFn("generate-template", ctx.jwt, {
-      template_type: args.template_type,
-      prompt: args.prompt,
-    }, ctx.userId);
-    if (!gen.ok || !gen.data?.document_id) {
-      return { content: [{ type: "text", text: JSON.stringify({ error: "generate-template failed", details: gen.data }) }] };
-    }
-    const documentId = gen.data.document_id;
-
-    // 2. Create the signature request
-    const sig = await invokeFn("create-signature-request", ctx.jwt, {
-      document_id: documentId,
-      signer_name: args.signer_name,
-      signer_email: args.signer_email,
-      message: args.message,
-    }, ctx.userId);
-    if (!sig.ok || !sig.data?.sign_url) {
-      return { content: [{ type: "text", text: JSON.stringify({ error: "create-signature-request failed", document_id: documentId, details: sig.data }) }] };
-    }
-
-    return {
-      content: [{
-        type: "text",
-        text: JSON.stringify({
-          ok: true,
-          document_id: documentId,
-          title: gen.data.title,
-          sign_url: sig.data.sign_url,
-          signer_email: args.signer_email,
-        }, null, 2),
-      }],
-    };
-  },
-});
+tpl.fields.push({ label: "Signature Stagiaire", type: "signature" });
+tpl.fields.push({ label: "Cachet Entreprise", type: "signature" });
 ```
 
-### 4. Docs
-- `docs/MCP.md`: add `create_and_send_contract` to the tools table.
-- `src/pages/McpDocs.tsx`: add a row to the `TOOLS` array.
+With a small helper keyed on `template_type`:
 
-## Out of scope
-- No changes to `create-signature-request`, RLS, DB schema, or the n8n workflow itself.
-- No changes to the Pro entitlement gate — `create-signature-request` still enforces it, so non-Pro users will get the existing 402 surfaced as a tool error.
+| template_type | Signatures appended |
+|---|---|
+| `contract` (stage/intern detected) | "Signature Stagiaire", "Cachet Entreprise" *(unchanged)* |
+| `contract` (other) | "Signature Partie 1", "Signature Partie 2" |
+| `nda` | "Signature Partie 1", "Signature Partie 2" |
+| `invoice` / `quote` | "Signature Client", "Cachet Entreprise" |
+| `letter` | "Signature" (single) |
+| anything else | "Signature", "Cachet" |
 
-## Verification
-1. Deploy `mcp` and `generate-template`.
-2. From n8n, call `tools/list` → confirm `create_and_send_contract` appears.
-3. Call it with a sample payload → confirm response contains `sign_url` and the signer receives the email.
+### 2. Update the `required` flag in the `document_fields` insert
+
+Currently: `required: /signature stagiaire/i.test(f.label)`. Generalise to mark the **first** signature field as required (or any label matching `/^signature/i`), so non-stage docs still have a required signer signature.
+
+### 3. Out of scope
+- No DB schema changes.
+- No changes to `mcp/index.ts`, `create-signature-request`, or `create_and_send_contract` — they pass through whatever fields `generate-template` returns, so once the labels are fixed the MCP tool works for all four types automatically.
+- Not tightening the AI system prompt for the "Date de début house" artifact (out of scope of "fix what's broken in code").
+
+### Verification
+After deploy, re-run the same four `curl` tests and confirm:
+- invoice/quote → ends with "Signature Client" + "Cachet Entreprise"
+- nda → ends with "Signature Partie 1" + "Signature Partie 2"
+- letter → ends with "Signature"
+- contract (stage) → unchanged "Signature Stagiaire" + "Cachet Entreprise"
