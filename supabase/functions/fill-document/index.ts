@@ -357,7 +357,9 @@ serve(async (req) => {
           const f = form.getField(name);
           const type = f.constructor.name;
           if (type === "PDFTextField") {
-            form.getTextField(name).setText(value);
+            const tf = form.getTextField(name);
+            tf.setText(value);
+            try { tf.setFontSize(10); } catch (_) {}
             acroFilled++;
           } else if (type === "PDFCheckBox") {
             const cb = form.getCheckBox(name);
@@ -424,7 +426,7 @@ serve(async (req) => {
             } catch (_) {}
             const page = pages[pageIndex];
             if (!page) continue;
-            const fontSize = Math.max(8, Math.min(12, rect.height * 0.7));
+            const fontSize = Math.max(9, Math.min(11, rect.height * 0.55));
             // pdf-lib uses bottom-left origin — no flipping needed.
             const x = rect.x + 2;
             const y = rect.y + (rect.height - fontSize) / 2 + fontSize * 0.15;

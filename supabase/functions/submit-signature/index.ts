@@ -105,7 +105,10 @@ async function fillFields(
         const ctor = f.constructor.name;
         // Use instanceof first (reliable), fallback to constructor name
         if (f instanceof PDFTextField || ctor === "PDFTextField" || ctor.includes("Text")) {
-          form.getTextField(name).setText(value); acroFilled++;
+          const tf = form.getTextField(name);
+          tf.setText(value);
+          try { tf.setFontSize(10); } catch (_) {}
+          acroFilled++;
         } else if (f instanceof PDFCheckBox || ctor === "PDFCheckBox" || ctor.includes("Check")) {
           const cb = form.getCheckBox(name);
           const v = value.toLowerCase();
@@ -118,7 +121,12 @@ async function fillFields(
           try { form.getRadioGroup(name).select(value); acroFilled++; } catch (_) {}
         } else {
           // Unknown field type - try as text field as a last resort
-          try { form.getTextField(name).setText(value); acroFilled++; } catch (_) {
+          try {
+            const tf = form.getTextField(name);
+            tf.setText(value);
+            try { tf.setFontSize(10); } catch (_) {}
+            acroFilled++;
+          } catch (_) {
             console.warn("[submit-signature] unknown field type for", name, "ctor:", ctor);
           }
         }
@@ -164,7 +172,7 @@ async function fillFields(
           } catch (_) {}
           const page = pages[pageIndex];
           if (!page) continue;
-          const fontSize = Math.max(8, Math.min(12, rect.height * 0.7));
+          const fontSize = Math.max(9, Math.min(11, rect.height * 0.55));
           const x = rect.x + 2;
           const y = rect.y + (rect.height - fontSize) / 2 + fontSize * 0.15;
           let drawValue = String(value);
