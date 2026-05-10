@@ -343,19 +343,8 @@ serve(async (req) => {
       .select("*")
       .eq("document_id", document_id);
 
-    // Auto-fill: when caller provided no values (e.g. MCP agent),
-    // build them from user_profiles + RAG memory.
-    const autoFilled = Object.keys(field_values).length === 0;
-    if (autoFilled && fields && fields.length > 0) {
-      const auto = await autoFillFromProfileAndRag(
-        supabase,
-        userId,
-        fields.map((f: any) => ({ field_name: f.field_name, field_type: f.field_type })),
-      );
-      field_values = auto;
-      console.log("[fill-document] auto-filled", Object.keys(auto).length, "of", fields.length, "fields");
-    }
-
+    // Download + load PDF early so we can read AcroForm option lists
+    // before running profile/RAG auto-fill.
     const { data: fileBlob, error: dlErr } = await supabase.storage
       .from("documents")
       .download(doc.file_path);
@@ -371,6 +360,43 @@ serve(async (req) => {
 
     const helv = await pdf.embedFont(StandardFonts.Helvetica);
     const pages = pdf.getPages();
+
+    // Build map of acro field name → { type, options } for choice fields.
+    const acroMeta = new Map<string, { type: string; options: string[] }>();
+    try {
+      const formForMeta = pdf.getForm();
+      for (const ff of formForMeta.getFields()) {
+        const ctor = ff.constructor.name;
+        let type = "text";
+        let options: string[] = [];
+        try {
+          if (ctor === "PDFCheckBox") { type = "checkbox"; options = ["yes", "no"]; }
+          else if (ctor === "PDFRadioGroup") { type = "radio"; options = formForMeta.getRadioGroup(ff.getName()).getOptions() ?? []; }
+          else if (ctor === "PDFDropdown") { type = "dropdown"; options = formForMeta.getDropdown(ff.getName()).getOptions() ?? []; }
+          else if (ctor === "PDFOptionList") { type = "dropdown"; options = (ff as any).getOptions?.() ?? []; }
+        } catch (_) {}
+        acroMeta.set(ff.getName(), { type, options });
+      }
+    } catch (_) {}
+
+    // Auto-fill: when caller provided no values (e.g. MCP agent),
+    // build them from user_profiles + RAG memory, with PDF option awareness.
+    const autoFilled = Object.keys(field_values).length === 0;
+    if (autoFilled && fields && fields.length > 0) {
+      const enriched = fields.map((f: any) => {
+        const meta = (f.acro_field_name && acroMeta.get(f.acro_field_name))
+          ?? acroMeta.get(f.field_name);
+        return {
+          field_name: f.field_name,
+          field_type: meta?.type ?? f.field_type,
+          options: meta?.options && meta.options.length > 0 ? meta.options : undefined,
+        };
+      });
+      const auto = await autoFillFromProfileAndRag(supabase, userId, enriched);
+      field_values = auto;
+      console.log("[fill-document] auto-filled", Object.keys(auto).length, "of", fields.length, "fields");
+    }
+
     let acroFilled = 0;
     let hasAcroForm = false;
     let acroTotal = 0;
