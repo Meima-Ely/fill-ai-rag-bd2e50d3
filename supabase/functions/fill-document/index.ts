@@ -163,7 +163,7 @@ function matchProfileValue(fieldName: string, profile: ProfileRow): string | nul
 async function autoFillFromProfileAndRag(
   supabase: ReturnType<typeof createClient>,
   userId: string,
-  fields: Array<{ field_name: string; field_type?: string }>,
+  fields: Array<{ field_name: string; field_type?: string; options?: string[] }>,
 ): Promise<Record<string, string>> {
   const result: Record<string, string> = {};
   if (!fields.length) return result;
@@ -174,11 +174,26 @@ async function autoFillFromProfileAndRag(
     .eq("user_id", userId)
     .maybeSingle();
 
-  const unresolved: string[] = [];
+  const unresolved: Array<{ field_name: string; field_type?: string; options?: string[] }> = [];
   for (const f of fields) {
-    const direct = profile ? matchProfileValue(f.field_name, profile as ProfileRow) : null;
-    if (direct) result[f.field_name] = direct;
-    else unresolved.push(f.field_name);
+    const isChoice = f.options && f.options.length > 0;
+    let value: string | null = null;
+    if (profile) {
+      if (isChoice) {
+        value = matchProfileChoice(f.field_name, f.options!, profile as ProfileRow);
+      }
+      if (!value && (f.field_type === "text" || !isChoice)) {
+        value = matchProfileValue(f.field_name, profile as ProfileRow);
+        // For choice fields with text-style profile match, validate against options.
+        if (value && isChoice) {
+          const norm = normalizeName(value);
+          const hit = f.options!.find((o) => normalizeName(o) === norm);
+          value = hit ?? null;
+        }
+      }
+    }
+    if (value) result[f.field_name] = value;
+    else unresolved.push(f);
   }
 
   if (unresolved.length === 0 || !LOVABLE_API_KEY) return result;
@@ -197,7 +212,18 @@ async function autoFillFromProfileAndRag(
         .map(([k, v]) => `${k}: ${v}`)
         .join("\n")
     : "";
+  const cfSnapshot = profile && (profile as any).custom_fields
+    ? Object.entries((profile as any).custom_fields)
+        .filter(([_, v]) => typeof v === "string" && v)
+        .map(([k, v]) => `${k}: ${v}`)
+        .join("\n")
+    : "";
   const ragText = (chunks ?? []).map((c: any) => c.content).join("\n---\n").slice(0, 12000);
+
+  const fieldsDescription = unresolved.map((f) => {
+    const opts = f.options && f.options.length > 0 ? ` options=[${f.options.map((o) => JSON.stringify(o)).join(", ")}]` : "";
+    return `- ${f.field_name} (type=${f.field_type ?? "text"}${opts})`;
+  }).join("\n");
 
   try {
     const aiResp = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
@@ -206,8 +232,8 @@ async function autoFillFromProfileAndRag(
       body: JSON.stringify({
         model: "google/gemini-2.5-flash",
         messages: [
-          { role: "system", content: "Extract values for the requested form fields from the user's profile and memory. Return only fields you can fill confidently. Leave others out." },
-          { role: "user", content: `Profile:\n${profileSnapshot || "(none)"}\n\nMemory:\n${ragText || "(none)"}\n\nFields to fill: ${unresolved.join(", ")}` },
+          { role: "system", content: "Extract values for the requested form fields from the user's profile, custom fields, and memory. For radio/checkbox/dropdown fields, the value MUST be EXACTLY one of the listed options (copy verbatim). Omit any field you can't fill confidently." },
+          { role: "user", content: `Profile:\n${profileSnapshot || "(none)"}\n\nCustom fields:\n${cfSnapshot || "(none)"}\n\nMemory:\n${ragText || "(none)"}\n\nFields to fill:\n${fieldsDescription}` },
         ],
         tools: [{
           type: "function",
@@ -240,8 +266,16 @@ async function autoFillFromProfileAndRag(
       const args = j.choices?.[0]?.message?.tool_calls?.[0]?.function?.arguments;
       if (args) {
         const parsed = JSON.parse(args);
+        const optionsByName = new Map<string, string[]>();
+        for (const u of unresolved) if (u.options && u.options.length) optionsByName.set(u.field_name, u.options);
         for (const item of parsed.values ?? []) {
-          if (item.field_name && item.value && !result[item.field_name]) {
+          if (!item.field_name || item.value == null || result[item.field_name]) continue;
+          const opts = optionsByName.get(item.field_name);
+          if (opts) {
+            const norm = normalizeName(String(item.value));
+            const canonical = opts.find((o) => normalizeName(o) === norm);
+            if (canonical) result[item.field_name] = canonical;
+          } else {
             result[item.field_name] = String(item.value);
           }
         }
