@@ -389,6 +389,47 @@ Deno.serve(async (req) => {
       return json({ error: "template_type et un prompt descriptif sont requis" }, 400);
     }
 
+    // Idempotency: derive a stable key from inputs (or accept one explicitly).
+    // Prevents duplicate documents when the caller (e.g. an n8n agent) retries.
+    const sha256Hex = async (s: string) => {
+      const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
+      return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+    };
+    const explicitKey: string | undefined =
+      (typeof body?.idempotency_key === "string" && body.idempotency_key) ||
+      req.headers.get("Idempotency-Key") ||
+      undefined;
+    const idempotencyKey = explicitKey ?? await sha256Hex(
+      `${userId}|${String(template_type).toLowerCase()}|${String(prompt).trim().toLowerCase()}|${
+        details ? JSON.stringify(details) : ""
+      }`,
+    );
+
+    // Short-circuit if a recent (≤10 min) document with this key already exists.
+    const tenMinAgo = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+    const { data: existing } = await supabase
+      .from("documents")
+      .select("id, name, file_path")
+      .eq("user_id", userId)
+      .eq("idempotency_key", idempotencyKey)
+      .gte("created_at", tenMinAgo)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (existing) {
+      const { data: signedExisting } = await supabase.storage
+        .from("documents")
+        .createSignedUrl(existing.file_path, 60 * 60);
+      console.log(`[generate-template] idempotent hit -> reusing document ${existing.id}`);
+      return json({
+        document_id: existing.id,
+        file_path: existing.file_path,
+        signed_url: signedExisting?.signedUrl ?? null,
+        title: existing.name,
+        idempotent: true,
+      });
+    }
+
     // Quota check
     const { data: quota } = await supabase.rpc("check_document_quota", {
       _user_id: userId,
