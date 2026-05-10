@@ -182,13 +182,46 @@ function buildServer(ctx: { userId: string; jwt: string }) {
       required: ["template_type", "prompt", "signer_name", "signer_email"],
     },
     handler: async (args: { template_type: string; prompt: string; signer_name: string; signer_email: string; message?: string }) => {
+      // Stable idempotency key — retries from the agent resolve to the same document.
+      const idemRaw = `${ctx.userId}|${String(args.template_type).toLowerCase()}|${String(args.prompt).trim().toLowerCase()}|${String(args.signer_email).trim().toLowerCase()}`;
+      const idempotency_key = await sha256(idemRaw);
+
       const gen = await invokeFn("generate-template", ctx.jwt, {
         template_type: args.template_type,
         prompt: args.prompt,
+        idempotency_key,
       }, ctx.userId);
       const documentId = (gen.data as any)?.document_id;
       if (!gen.ok || !documentId) {
         return { content: [{ type: "text", text: JSON.stringify({ error: "generate-template failed", status: gen.status, details: gen.data }) }] };
+      }
+
+      // Dedupe signature request: if a pending one already exists for this
+      // (document, signer_email), reuse its sign URL instead of creating + emailing again.
+      const admin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+      const { data: existingReq } = await admin
+        .from("signature_requests")
+        .select("token, status")
+        .eq("document_id", documentId)
+        .eq("signer_email", args.signer_email)
+        .in("status", ["pending", "sent"])
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (existingReq?.token) {
+        return {
+          content: [{
+            type: "text",
+            text: JSON.stringify({
+              ok: true,
+              document_id: documentId,
+              title: (gen.data as any)?.title,
+              sign_url: `https://fill-ai-rag.lovable.app/sign/${existingReq.token}`,
+              signer_email: args.signer_email,
+              idempotent: true,
+            }, null, 2),
+          }],
+        };
       }
 
       const sig = await invokeFn("create-signature-request", ctx.jwt, {
