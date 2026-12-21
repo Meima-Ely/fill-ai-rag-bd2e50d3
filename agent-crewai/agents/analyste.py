@@ -1,0 +1,32 @@
+"""Agent 1 - Analyste : comprend le message du directeur et extrait les informations."""
+from crewai import Agent, Task
+
+from config import ENTREPRISE, llm
+
+
+def creer_analyste() -> Agent:
+    return Agent(
+        role="Analyste des demandes",
+        goal="Comprendre la demande du directeur et en extraire toutes les informations utiles",
+        backstory=(
+            f"Tu es l'assistant administratif de {ENTREPRISE} à Nouakchott. Tu lis les demandes "
+            "envoyées sur Telegram, en français ou en arabe, et tu repères le type de document "
+            "(contrat, accord de confidentialité, devis ou facture), le destinataire, son e-mail, "
+            "la durée, le montant en MRU et l'objet."
+        ),
+        llm=llm,
+        allow_delegation=False,
+        verbose=True,
+    )
+
+
+def tache_analyse(analyste: Agent, message: str) -> Task:
+    return Task(
+        description=(
+            f"Message du directeur : « {message} »\n\n"
+            "Extrais : le type de document, le nom du destinataire, son e-mail, la durée, "
+            "le montant (en MRU), l'objet et tout autre détail utile. Indique ce qui manque."
+        ),
+        expected_output="La liste des informations trouvées et la liste de celles qui manquent.",
+        agent=analyste,
+    )
