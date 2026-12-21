@@ -1,3 +1,4 @@
+import { aiFetch } from "../_shared/ai.ts";
 // Auto-detect profile fields from past document fills
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 
@@ -52,8 +53,8 @@ Deno.serve(async (req) => {
       });
     }
 
-    const apiKey = Deno.env.get("LOVABLE_API_KEY")!;
-    const res = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+    const apiKey = Deno.env.get("GEMINI_API_KEY")!;
+    const res = await aiFetch({
       method: "POST",
       headers: {
         Authorization: `Bearer ${apiKey}`,

@@ -1,3 +1,4 @@
+import { aiFetch } from "../_shared/ai.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.4";
 
 const corsHeaders = {
@@ -27,8 +28,8 @@ Deno.serve(async (req) => {
     const body = await req.json();
     const { document_fields = [], document_type = "document", brand_config = {}, recipient_name = "" } = body;
 
-    const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
-    if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY not configured");
+    const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY");
+    if (!GEMINI_API_KEY) throw new Error("GEMINI_API_KEY not configured");
 
     const fieldsList = Array.isArray(document_fields)
       ? document_fields.map((f: any) => `${f.field_name ?? f.label ?? "field"}: ${f.value ?? "(empty)"}`).join("\n")
@@ -44,9 +45,9 @@ ${fieldsList || "(none)"}
 Generate a short, friendly, professional email. Return JSON only:
 { "subject": "...", "body_text": "plain text body (no HTML)", "body_html_inner": "HTML for the email body only — do not include <html> or <body> tags. Use <p>, <strong>, <a> only." }`;
 
-    const aiRes = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+    const aiRes = await aiFetch({
       method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${LOVABLE_API_KEY}` },
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${GEMINI_API_KEY}` },
       body: JSON.stringify({
         model: "google/gemini-2.5-flash",
         messages: [{ role: "user", content: prompt }],

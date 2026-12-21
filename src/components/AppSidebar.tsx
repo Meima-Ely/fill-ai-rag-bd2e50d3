@@ -41,7 +41,6 @@ const settingsItems = [
   { title: "Espace de travail", url: "/workspace", icon: Building2 },
   { title: "Marque", url: "/brand", icon: Palette },
   { title: "Équipe", url: "/team", icon: Users },
-  { title: "Connecteurs", url: "/settings/connectors", icon: Plug },
 ];
 
 export function AppSidebar() {

@@ -1,3 +1,4 @@
+import { appUrl, emailConfigured, fromAddress, resendFetch } from "../_shared/email.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import * as React from "npm:react@18.3.1";
 import { renderAsync } from "npm:@react-email/components@0.0.22";
@@ -13,8 +14,6 @@ const corsHeaders = {
 // nameservers and Resend cannot verify DNS there). Use a different host such as
 // send.startupforge.fr or the root startupforge.fr. Until your domain is verified
 // in Resend, the default `onboarding@resend.dev` address works for testing.
-const RESEND_FROM = "BraindCode <noreply@startupforge.fr>";
-const RESEND_GATEWAY = "https://connector-gateway.lovable.dev/resend";
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -90,7 +89,7 @@ Deno.serve(async (req) => {
       .select().single();
     if (insErr) throw insErr;
 
-    const APP_URL = "https://fill-ai-rag.lovable.app";
+    const APP_URL = appUrl();
     const signUrl = `${APP_URL}/sign/${token}`;
 
     console.log(`[create-signature-request] Recipient: ${signer_email}`);
@@ -102,10 +101,7 @@ Deno.serve(async (req) => {
     let resendMessageId: string | null = null;
 
     try {
-      const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
-      const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
-      if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY is not configured");
-      if (!RESEND_API_KEY) throw new Error("RESEND_API_KEY is not configured");
+      if (!emailConfigured()) throw new Error("RESEND_API_KEY is not configured");
 
       const { data: ws } = await supabase
         .from("workspaces")
@@ -113,7 +109,7 @@ Deno.serve(async (req) => {
         .eq("user_id", user.id)
         .maybeSingle();
       const companyName =
-        (ws?.brand_config as any)?.company_name?.trim() || "BraindCode";
+        (ws?.brand_config as any)?.company_name?.trim() || "FillAI";
 
       const templateData = {
         signerName: signer_name,
@@ -133,20 +129,12 @@ Deno.serve(async (req) => {
         ? signatureRequestTemplate.subject(templateData)
         : signatureRequestTemplate.subject;
 
-      const resp = await fetch(`${RESEND_GATEWAY}/emails`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${LOVABLE_API_KEY}`,
-          "X-Connection-Api-Key": RESEND_API_KEY,
-        },
-        body: JSON.stringify({
-          from: RESEND_FROM,
-          to: [signer_email],
-          subject,
-          html,
-          text,
-        }),
+      const resp = await resendFetch("/emails", {
+        from: fromAddress(companyName),
+        to: [signer_email],
+        subject,
+        html,
+        text,
       });
       const respText = await resp.text();
       if (!resp.ok) {

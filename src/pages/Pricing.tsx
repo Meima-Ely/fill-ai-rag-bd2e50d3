@@ -4,10 +4,7 @@ import { Check, Sparkles, ArrowLeft } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { useAuth } from "@/hooks/useAuth";
-import { useStripeCheckout } from "@/hooks/useStripeCheckout";
-import { useSubscription } from "@/hooks/useSubscription";
 
 const FREE_FEATURES = [
   "5 documents / mois",
@@ -27,8 +24,8 @@ const PRO_FEATURES = [
 
 export default function Pricing() {
   const { user } = useAuth();
-  const { isActive } = useSubscription(user?.id);
-  const { openCheckout, closeCheckout, isOpen, checkoutElement } = useStripeCheckout();
+  // Version autonome : pas de paiement, toutes les fonctionnalités Pro sont actives.
+  const isActive = false;
   const [interval, setInterval] = useState<"month" | "year">("month");
 
   const priceLabel = interval === "month" ? "29€" : "290€";
@@ -40,13 +37,7 @@ export default function Pricing() {
       window.location.href = `/auth?redirect=/pricing`;
       return;
     }
-    openCheckout({
-      priceId,
-      quantity: 1,
-      customerEmail: user.email,
-      userId: user.id,
-      returnUrl: `${window.location.origin}/checkout/return?session_id={CHECKOUT_SESSION_ID}`,
-    });
+    window.location.href = "/dashboard";
   };
 
   return (
@@ -122,11 +113,6 @@ export default function Pricing() {
         </p>
       </div>
 
-      <Dialog open={isOpen} onOpenChange={(o) => !o && closeCheckout()}>
-        <DialogContent className="max-w-3xl p-0 max-h-[90vh] overflow-y-auto">
-          {checkoutElement}
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

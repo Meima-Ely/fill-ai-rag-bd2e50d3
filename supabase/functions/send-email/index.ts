@@ -1,3 +1,4 @@
+import { appUrl, emailConfigured, fromAddress, resendFetch } from "../_shared/email.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.4";
 
 const corsHeaders = {
@@ -5,8 +6,6 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-internal-user-id",
 };
 
-const RESEND_GATEWAY = "https://connector-gateway.lovable.dev/resend";
-const GMAIL_GATEWAY = "https://connector-gateway.lovable.dev/google_mail/gmail/v1";
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
@@ -25,7 +24,6 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({ error: "Champs obligatoires manquants" }), { status: 400, headers: corsHeaders });
     }
 
-    const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY")!;
     const recipients = Array.isArray(to) ? to : [to];
 
     let attachmentBytes: Uint8Array | null = null;
@@ -36,30 +34,14 @@ Deno.serve(async (req) => {
     }
 
     if (provider === "gmail") {
-      const GMAIL_KEY = Deno.env.get("GOOGLE_MAIL_API_KEY");
-      if (!GMAIL_KEY) {
-        return new Response(JSON.stringify({ error: "Gmail n'est pas connecté" }), { status: 400, headers: corsHeaders });
-      }
-      const raw = buildMimeMessage({ to: recipients, subject, html, attachmentBytes, attachmentName });
-      const r = await fetch(`${GMAIL_GATEWAY}/users/me/messages/send`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${LOVABLE_API_KEY}`,
-          "X-Connection-Api-Key": GMAIL_KEY,
-        },
-        body: JSON.stringify({ raw }),
-      });
-      const data = await r.json();
-      if (!r.ok) return new Response(JSON.stringify({ error: data }), { status: r.status, headers: corsHeaders });
-      return new Response(JSON.stringify({ ok: true, provider: "gmail", id: data.id }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+      // Gmail passait par la passerelle Lovable : désactivé dans la version autonome.
+      return new Response(JSON.stringify({ error: "Gmail n'est pas disponible dans cette version : utilise Resend" }), { status: 400, headers: corsHeaders });
     }
 
     // Resend
-    const RESEND_KEY = Deno.env.get("RESEND_API_KEY");
-    if (!RESEND_KEY) return new Response(JSON.stringify({ error: "Resend n'est pas configuré" }), { status: 400, headers: corsHeaders });
+    if (!emailConfigured()) return new Response(JSON.stringify({ error: "Resend n'est pas configuré" }), { status: 400, headers: corsHeaders });
     const payload: any = {
-      from: `${from_name || "FillAI"} <onboarding@resend.dev>`,
+      from: fromAddress(from_name || "FillAI"),
       to: recipients,
       subject,
       html,
@@ -68,15 +50,7 @@ Deno.serve(async (req) => {
     if (attachmentBytes) {
       payload.attachments = [{ filename: attachmentName, content: base64Encode(attachmentBytes) }];
     }
-    const r = await fetch(`${RESEND_GATEWAY}/emails`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${LOVABLE_API_KEY}`,
-        "X-Connection-Api-Key": RESEND_KEY,
-      },
-      body: JSON.stringify(payload),
-    });
+    const r = await resendFetch("/emails", payload);
     const data = await r.json();
     if (!r.ok) return new Response(JSON.stringify({ error: data }), { status: r.status, headers: corsHeaders });
     return new Response(JSON.stringify({ ok: true, provider: "resend", id: data.id }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });

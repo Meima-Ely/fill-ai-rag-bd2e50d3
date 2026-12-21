@@ -19,8 +19,6 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import ogImage from "@/assets/og-fillai.jpg";
 import { useAuth } from "@/hooks/useAuth";
-import { useStripeCheckout } from "@/hooks/useStripeCheckout";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 
 const FEATURES = [
   { icon: Brain, title: "Détection par IA", desc: "Détecte chaque champ — même sur les PDF scannés — grâce aux modèles de vision." },
@@ -73,7 +71,6 @@ export default function Landing() {
   const [videoOpen, setVideoOpen] = useState(false);
   const navigate = useNavigate();
   const { user } = useAuth();
-  const { openCheckout, closeCheckout, isOpen, checkoutElement } = useStripeCheckout();
 
   const handlePlanCta = (planId: string) => {
     if (planId === "free") return navigate("/auth");
@@ -82,14 +79,9 @@ export default function Landing() {
       return;
     }
     if (planId === "pro") {
+      // Version autonome : pas de paiement, toutes les fonctionnalités Pro sont actives.
       if (!user) return navigate("/auth?next=/dashboard");
-      openCheckout({
-        priceId: "pro_monthly",
-        quantity: 1,
-        customerEmail: user.email,
-        userId: user.id,
-        returnUrl: `${window.location.origin}/checkout/return?session_id={CHECKOUT_SESSION_ID}`,
-      });
+      return navigate("/dashboard");
     }
   };
 
@@ -411,11 +403,6 @@ export default function Landing() {
         </div>
       )}
 
-      <Dialog open={isOpen} onOpenChange={(o) => !o && closeCheckout()}>
-        <DialogContent className="max-w-3xl p-0 max-h-[90vh] overflow-y-auto">
-          {checkoutElement}
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

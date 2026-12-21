@@ -1,3 +1,4 @@
+import { appUrl, emailConfigured, fromAddress, resendFetch } from "../_shared/email.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.4";
 
 const corsHeaders = {
@@ -5,7 +6,6 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-const RESEND_GATEWAY = "https://connector-gateway.lovable.dev/resend";
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
@@ -33,7 +33,7 @@ Deno.serve(async (req) => {
 
     await supabase.from("invitations").update({ last_sent_at: new Date().toISOString() }).eq("id", invitation_id);
 
-    const origin = req.headers.get("origin") || "https://lovable.app";
+    const origin = req.headers.get("origin") || appUrl();
     const link = `${origin}/invite/${inv.token}`;
     const workspaceName = (inv as any).workspaces?.name || "the workspace";
 
@@ -45,21 +45,11 @@ Deno.serve(async (req) => {
         <p style="color:#888;font-size:12px;margin-top:24px">This invitation expires on ${new Date(inv.expires_at).toLocaleDateString()}.</p>
       </div></body></html>`;
 
-    const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY")!;
-    const RESEND_KEY = Deno.env.get("RESEND_API_KEY")!;
-    const r = await fetch(`${RESEND_GATEWAY}/emails`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${LOVABLE_API_KEY}`,
-        "X-Connection-Api-Key": RESEND_KEY,
-      },
-      body: JSON.stringify({
-        from: `${workspaceName} <onboarding@resend.dev>`,
-        to: [inv.email],
-        subject: `Invitation to join ${workspaceName}`,
-        html,
-      }),
+    const r = await resendFetch("/emails", {
+      from: fromAddress(workspaceName),
+      to: [inv.email],
+      subject: `Invitation to join ${workspaceName}`,
+      html,
     });
     const data = await r.json();
     if (!r.ok) return json({ error: data }, r.status);

@@ -1,3 +1,4 @@
+import { appUrl } from "../_shared/email.ts";
 // FillAI MCP Server (Streamable HTTP, mcp-lite + Hono)
 // Endpoint: /functions/v1/mcp
 // Auth: Bearer <Supabase JWT> OR Bearer <fai_... MCP token>
@@ -216,7 +217,7 @@ function buildServer(ctx: { userId: string; jwt: string }) {
               ok: true,
               document_id: documentId,
               title: (gen.data as any)?.title,
-              sign_url: `https://fill-ai-rag.lovable.app/sign/${existingReq.token}`,
+              sign_url: `${appUrl()}/sign/${existingReq.token}`,
               signer_email: args.signer_email,
               idempotent: true,
             }, null, 2),

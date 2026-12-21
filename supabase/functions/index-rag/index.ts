@@ -1,3 +1,4 @@
+import { aiFetch } from "../_shared/ai.ts";
 // Index a RAG source: download file, extract text, chunk, store chunks
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 
@@ -54,15 +55,15 @@ async function extractText(
     return "";
   }
 
-  const apiKey = Deno.env.get("LOVABLE_API_KEY");
+  const apiKey = Deno.env.get("GEMINI_API_KEY");
   if (!apiKey) {
-    throw new Error("LOVABLE_API_KEY non configurée");
+    throw new Error("GEMINI_API_KEY non configurée");
   }
 
   const b64 = bytesToBase64(bytes);
   const dataUrl = `data:application/pdf;base64,${b64}`;
 
-  const res = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+  const res = await aiFetch({
     method: "POST",
     headers: {
       Authorization: `Bearer ${apiKey}`,

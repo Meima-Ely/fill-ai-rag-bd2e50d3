@@ -1,3 +1,4 @@
+import { aiFetch } from "../_shared/ai.ts";
 // Fill a PDF with values: AcroForm fields when present, otherwise overlay text.
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
@@ -25,7 +26,7 @@ interface FillBody {
   flatten?: boolean;
 }
 
-const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY") ?? "";
+const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY") ?? "";
 
 function normalizeName(s: string): string {
   return s
@@ -196,7 +197,7 @@ async function autoFillFromProfileAndRag(
     else unresolved.push(f);
   }
 
-  if (unresolved.length === 0 || !LOVABLE_API_KEY) return result;
+  if (unresolved.length === 0 || !GEMINI_API_KEY) return result;
 
   // Single-shot RAG-assisted extraction for remaining fields.
   const { data: chunks } = await supabase
@@ -226,9 +227,9 @@ async function autoFillFromProfileAndRag(
   }).join("\n");
 
   try {
-    const aiResp = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+    const aiResp = await aiFetch({
       method: "POST",
-      headers: { Authorization: `Bearer ${LOVABLE_API_KEY}`, "Content-Type": "application/json" },
+      headers: { Authorization: `Bearer ${GEMINI_API_KEY}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         model: "google/gemini-2.5-flash",
         messages: [

@@ -1,3 +1,4 @@
+import { appUrl, emailConfigured, fromAddress, resendFetch } from "../_shared/email.ts";
 // Public endpoint — submit signature (with optional field values)
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { PDFDocument, StandardFonts, rgb, PDFTextField, PDFCheckBox, PDFDropdown, PDFOptionList, PDFRadioGroup } from "npm:pdf-lib@1.17.1";
@@ -7,12 +8,9 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-const GATEWAY_URL = "https://connector-gateway.lovable.dev/resend";
 
 async function sendConfirmation(to: string, name: string, docName: string, signedUrl: string | null) {
-  const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
-  const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
-  if (!LOVABLE_API_KEY || !RESEND_API_KEY) return;
+  if (!emailConfigured()) return;
   const downloadBtn = signedUrl ? `
     <div style="text-align:center;margin:24px 0;">
       <a href="${signedUrl}" style="display:inline-block;background:#0070e8;color:#fff;text-decoration:none;font-weight:600;padding:12px 24px;border-radius:8px;font-size:14px;">
@@ -32,17 +30,9 @@ async function sendConfirmation(to: string, name: string, docName: string, signe
     </p>
     ${downloadBtn}
   </div>`;
-  await fetch(`${GATEWAY_URL}/emails`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${LOVABLE_API_KEY}`,
-      "X-Connection-Api-Key": RESEND_API_KEY,
-    },
-    body: JSON.stringify({
-      from: "FillAI <noreply@startupforge.fr>",
-      to: [to], subject: `Signature confirmée : ${docName}`, html,
-    }),
+  await resendFetch("/emails", {
+    from: fromAddress("FillAI"),
+    to: [to], subject: `Signature confirmée : ${docName}`, html,
   });
 }
 

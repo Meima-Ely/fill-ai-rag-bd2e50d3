@@ -22,3 +22,8 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Fichiers de configuration locaux (clés)
+.env
+.env.*
+!.env.example
