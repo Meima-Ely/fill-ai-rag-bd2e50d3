@@ -1,0 +1,5 @@
+crewai
+crewai-tools[mcp]
+google-genai
+python-telegram-bot>=21
+python-dotenv
