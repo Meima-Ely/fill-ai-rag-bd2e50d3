@@ -1,10 +1,13 @@
+-- pgcrypto est installé dans le schéma "extensions" sur Supabase.
+CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions;
+
 
 -- Extend workspaces
 ALTER TABLE public.workspaces
   ADD COLUMN IF NOT EXISTS plan text NOT NULL DEFAULT 'free',
   ADD COLUMN IF NOT EXISTS logo_url text,
   ADD COLUMN IF NOT EXISTS email_config jsonb NOT NULL DEFAULT '{}'::jsonb,
-  ADD COLUMN IF NOT EXISTS api_key text NOT NULL DEFAULT encode(gen_random_bytes(24), 'hex');
+  ADD COLUMN IF NOT EXISTS api_key text NOT NULL DEFAULT encode(extensions.gen_random_bytes(24), 'hex');
 
 -- Roles enum
 DO $$ BEGIN
@@ -33,7 +36,7 @@ CREATE TABLE IF NOT EXISTS public.invitations (
   workspace_id uuid NOT NULL REFERENCES public.workspaces(id) ON DELETE CASCADE,
   email text NOT NULL,
   role public.workspace_role NOT NULL DEFAULT 'viewer',
-  token text NOT NULL UNIQUE DEFAULT encode(gen_random_bytes(24), 'hex'),
+  token text NOT NULL UNIQUE DEFAULT encode(extensions.gen_random_bytes(24), 'hex'),
   invited_by uuid NOT NULL,
   status public.invitation_status NOT NULL DEFAULT 'pending',
   expires_at timestamptz NOT NULL DEFAULT (now() + interval '14 days'),
