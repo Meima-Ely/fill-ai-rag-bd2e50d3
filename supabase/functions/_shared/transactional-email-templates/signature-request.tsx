@@ -4,7 +4,7 @@ import {
 } from 'npm:@react-email/components@0.0.22'
 import type { TemplateEntry } from './registry.ts'
 
-const SITE_NAME = 'BraindCode'
+const SITE_NAME = 'FillAI'
 
 interface SignatureRequestProps {
   signerName?: string
@@ -69,7 +69,7 @@ const SignatureRequestEmail = ({
           ) : null}
           <Text style={footer}>
             Cordialement,<br />
-            L'équipe {SITE_NAME}
+            L'équipe {senderName || SITE_NAME}
           </Text>
         </Container>
       </Body>

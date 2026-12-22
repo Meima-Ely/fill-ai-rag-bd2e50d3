@@ -61,7 +61,7 @@ async function generateTemplate(templateType: string, prompt: string, details?: 
   const apiKey = Deno.env.get("GEMINI_API_KEY");
   if (!apiKey) throw new Error("GEMINI_API_KEY missing");
 
-  const sys = `You design professional, legally-sound business documents. Produce a clear ${templateType} with concise sections and a list of fillable fields the recipient must complete. Do NOT include any signature, "cachet", or stamp fields — those will be appended automatically. Keep field labels short (max 4 words). If the document is an internship/stage contract (convention de stage, contrat de stage, alternance), you MUST include two date fields labeled exactly "Date de début" and "Date de fin".`;
+  const sys = `You design professional, legally-sound business documents. Produce a clear ${templateType} with concise sections and a list of fillable fields the recipient must complete. Do NOT include any signature, "cachet", or stamp fields — those will be appended automatically. Keep field labels short (max 4 words). Only create fields for information the RECIPIENT must provide about themselves (identity, contact details, role). Never create fields for information already given in the request (dates, durations, amounts, company details): write it directly in the document text. If the document is an internship/stage contract and the request gives no start date, include two date fields labeled exactly "Date de début" and "Date de fin".`;
   const userMsg = `Document type: ${templateType}\n\nDescription:\n${prompt}\n\n${
     details ? "Details:\n" + Object.entries(details).map(([k, v]) => `- ${k}: ${v}`).join("\n") : ""
   }`;
@@ -461,10 +461,54 @@ Deno.serve(async (req) => {
     // Strip any AI-emitted signature fields and append our two canonical ones
     tpl.fields = (tpl.fields ?? []).filter((f) => f.type !== "signature");
 
+    // Formulaire standard par type de document : seulement les champs essentiels
+    // que le destinataire remplit lui-même avant de signer.
+    {
+      const t = String(template_type).toLowerCase();
+      const stage = t === "contract" &&
+        /stage|intern(ship)?|stagiaire|alternance/i.test(`${prompt} ${tpl.title}`);
+      type F = { label: string; type: "text" | "date" };
+      const FORMULAIRES: Record<string, F[]> = {
+        stage: [
+          { label: "Nom complet", type: "text" },
+          { label: "Date de naissance", type: "date" },
+          { label: "Adresse", type: "text" },
+          { label: "Téléphone", type: "text" },
+          { label: "École / Université", type: "text" },
+        ],
+        contract: [
+          { label: "Nom complet", type: "text" },
+          { label: "Adresse", type: "text" },
+          { label: "Téléphone", type: "text" },
+          { label: "N° pièce d'identité", type: "text" },
+        ],
+        nda: [
+          { label: "Nom complet", type: "text" },
+          { label: "Fonction", type: "text" },
+          { label: "Entreprise", type: "text" },
+        ],
+        accord: [
+          { label: "Nom du signataire", type: "text" },
+          { label: "Fonction", type: "text" },
+          { label: "Date", type: "date" },
+        ],
+      };
+      const cle = stage ? "stage"
+        : (t === "invoice" || t === "quote" || t === "devis" || t === "facture") ? "accord"
+        : (t === "nda") ? "nda"
+        : (t === "contract") ? "contract"
+        : null;
+      if (cle) tpl.fields = [...FORMULAIRES[cle]];
+    }
+
     // Internship/stage contracts must always include start + end date fields
     const isStage = template_type === "contract" &&
       /stage|intern(ship)?|stagiaire|alternance/i.test(`${prompt} ${tpl.title}`);
-    if (isStage) {
+    // Dates déjà données dans la demande (ex. « à compter de la signature ») : pas de champ à remplir
+    const datesInPrompt =
+      /(à compter|a compter|à partir|a partir|\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}|janvier|février|fevrier|mars|avril|mai|juin|juillet|août|aout|septembre|octobre|novembre|décembre|decembre)/i
+        .test(String(prompt));
+    if (isStage && !datesInPrompt) {
       const hasStart = tpl.fields.some((f) => /date.*d[ée]but|start.*date/i.test(f.label));
       const hasEnd = tpl.fields.some((f) => /date.*fin|end.*date/i.test(f.label));
       if (!hasStart) tpl.fields.push({ label: "Date de début", type: "date" });
@@ -475,8 +519,9 @@ Deno.serve(async (req) => {
     const signatureLabels: string[] = (() => {
       const t = String(template_type).toLowerCase();
       if (t === "contract" && isStage) return ["Signature Stagiaire", "Cachet Entreprise"];
-      if (t === "contract") return ["Signature Partie 1", "Signature Partie 2"];
-      if (t === "nda") return ["Signature Partie 1", "Signature Partie 2"];
+      // Le destinataire signe ; le cachet de l'entreprise est apposé automatiquement
+      if (t === "contract") return ["Signature Client", "Cachet Entreprise"];
+      if (t === "nda") return ["Signature Client", "Cachet Entreprise"];
       if (t === "invoice" || t === "quote" || t === "devis" || t === "facture") {
         return ["Signature Client", "Cachet Entreprise"];
       }

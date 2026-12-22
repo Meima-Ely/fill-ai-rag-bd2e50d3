@@ -81,7 +81,8 @@ export default function Sign() {
         const initial: Record<string, string> = {};
         for (const f of fields) initial[f.id] = f.value ?? "";
         setFieldValues(initial);
-        if (fields.length > 0 && j.request.status !== "signed") setStep("fill");
+        const fillable = fields.filter((f) => (f.field_type || "").toLowerCase() !== "signature");
+        if (fillable.length > 0 && j.request.status !== "signed") setStep("fill");
         else setStep("sign");
 
         const { data: u } = await supabase.auth.getUser();
@@ -108,7 +109,11 @@ export default function Sign() {
     })();
   }, [token]);
 
-  const fields = data?.fields ?? [];
+  // Les champs « signature » ne se remplissent pas ici : la signature se dessine à l'étape 2
+  // et le cachet de l'entreprise est apposé automatiquement.
+  const fields = (data?.fields ?? []).filter(
+    (f) => (f.field_type || "").toLowerCase() !== "signature",
+  );
   const filledCount = useMemo(
     () => fields.filter((f) => (fieldValues[f.id] ?? "").trim()).length,
     [fields, fieldValues],
@@ -442,6 +447,9 @@ export default function Sign() {
                     {fields.map((f) => (
                       <div key={f.id}>{renderFieldInput(f)}</div>
                     ))}
+                    <p className="px-1 text-xs text-muted-foreground">
+                      ✍️ Votre signature sera ajoutée à l'étape suivante. Le cachet de l'entreprise est apposé automatiquement.
+                    </p>
                   </div>
                   <div className="flex items-center justify-between rounded-lg bg-muted/40 px-3 py-2 text-xs">
                     <span className="text-muted-foreground">Progression</span>

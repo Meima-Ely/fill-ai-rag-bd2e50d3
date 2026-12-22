@@ -232,6 +232,8 @@ function buildServer(ctx: { userId: string; jwt: string }) {
         signer_name: args.signer_name,
         signer_email: args.signer_email,
         message: args.message,
+        // Le contrat généré doit être rempli par le destinataire, pas pré-rempli
+        skip_autofill: true,
       }, ctx.userId);
       const signUrl = (sig.data as any)?.sign_url;
       if (!sig.ok || !signUrl) {

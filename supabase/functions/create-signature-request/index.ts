@@ -34,7 +34,7 @@ Deno.serve(async (req) => {
     if (proGate) return proGate;
 
     const body = await req.json();
-    const { document_id, signer_name, signer_email, message } = body ?? {};
+    const { document_id, signer_name, signer_email, message, skip_autofill } = body ?? {};
     if (!document_id || !signer_name || !signer_email) {
       return new Response(JSON.stringify({ error: "Champs manquants" }), {
         status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -53,7 +53,8 @@ Deno.serve(async (req) => {
     // Best-effort: auto-fill the document before sending so the signer
     // receives a pre-filled PDF rather than an empty form.
     let fillWarning: string | null = null;
-    const needsFill =
+    // skip_autofill : document généré pour que le destinataire remplisse lui-même ses champs
+    const needsFill = skip_autofill !== true &&
       (doc.fields_total ?? 0) > 0 && (doc.fields_filled ?? 0) < (doc.fields_total ?? 0);
     if (needsFill) {
       try {
