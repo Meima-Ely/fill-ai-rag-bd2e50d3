@@ -2,7 +2,35 @@ import { aiFetch } from "../_shared/ai.ts";
 // Fill a PDF with values: AcroForm fields when present, otherwise overlay text.
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
-import { PDFDocument, StandardFonts, rgb } from "https://esm.sh/pdf-lib@1.17.1";
+import {
+  PDFDocument, StandardFonts, rgb, PDFName, PDFArray, PDFRef,
+  PDFTextField, PDFCheckBox, PDFDropdown, PDFOptionList, PDFRadioGroup,
+} from "npm:pdf-lib@1.17.1";
+
+// Type de champ fiable : `constructor.name` peut être raccourci par certains CDN
+// (le code ne reconnaissait alors aucun champ et ne remplissait rien).
+// deno-lint-ignore no-explicit-any
+function fieldKind(f: any): string {
+  if (f instanceof PDFTextField) return "PDFTextField";
+  if (f instanceof PDFCheckBox) return "PDFCheckBox";
+  if (f instanceof PDFDropdown) return "PDFDropdown";
+  if (f instanceof PDFOptionList) return "PDFOptionList";
+  if (f instanceof PDFRadioGroup) return "PDFRadioGroup";
+  return f?.constructor?.name ?? "";
+}
+
+// Après flatten(), pdf-lib laisse des références vers les champs supprimés : on nettoie.
+function cleanDanglingAnnots(pdf: PDFDocument) {
+  for (const pg of pdf.getPages()) {
+    try {
+      const annots = pg.node.lookupMaybe(PDFName.of("Annots"), PDFArray);
+      if (!annots) continue;
+      const keep = annots.asArray().filter((a) => !(a instanceof PDFRef) || pdf.context.lookup(a) !== undefined);
+      if (keep.length === 0) pg.node.delete(PDFName.of("Annots"));
+      else pg.node.set(PDFName.of("Annots"), pdf.context.obj(keep));
+    } catch (_) { /* ignore */ }
+  }
+}
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -129,7 +157,7 @@ function matchProfileValue(fieldName: string, profile: ProfileRow): string | nul
   for (const [k, val] of Object.entries(cf)) {
     if (val && normalizeName(k) === n) return String(val);
   }
-  const isCompany = has("entreprise", "societe", "company", "siege social", "raison sociale", "professionnel", "pro");
+  const isCompany = has("entreprise", "societe", "company", "siege", "raison sociale", "professionnel", "pro");
 
   if (has("siret")) return v("siret");
   if (has("vat", "tva")) return v("tva_number");
@@ -150,12 +178,12 @@ function matchProfileValue(fieldName: string, profile: ProfileRow): string | nul
     const f = v("first_name"); const l = v("last_name");
     return [f, l].filter(Boolean).join(" ") || null;
   }
-  if (has("email", "e mail", "courriel")) return isCompany ? (v("company_email") ?? v("email")) : v("email");
-  if (has("phone", "tel", "mobile", "telephone")) return isCompany ? (v("company_phone") ?? v("phone")) : v("phone");
+  if (has("email", "e mail", "courriel")) return isCompany ? (v("company_email") ?? v("email")) : (v("email") ?? v("company_email"));
+  if (has("phone", "tel", "mobile", "telephone")) return isCompany ? (v("company_phone") ?? v("phone")) : (v("phone") ?? v("company_phone"));
   if (has("postal", "zip", "code postal") || /\bcp\b/.test(n)) return v("postal_code");
   if (has("city", "town", "ville")) return v("city");
   if (has("country", "pays")) return v("country");
-  if (has("address", "street", "adresse", "rue")) return isCompany ? (v("company_address") ?? v("address")) : v("address");
+  if (has("address", "street", "adresse", "rue")) return isCompany ? (v("company_address") ?? v("address")) : (v("address") ?? v("company_address"));
   if (has("company", "societe", "entreprise", "employer")) return v("company");
   if (has("job title", "position", "poste", "fonction", "job")) return v("job_title");
   return null;
@@ -367,7 +395,7 @@ serve(async (req) => {
     try {
       const formForMeta = pdf.getForm();
       for (const ff of formForMeta.getFields()) {
-        const ctor = ff.constructor.name;
+        const ctor = fieldKind(ff);
         let type = "text";
         let options: string[] = [];
         try {
@@ -380,11 +408,16 @@ serve(async (req) => {
       }
     } catch (_) {}
 
-    // Auto-fill: when caller provided no values (e.g. MCP agent),
-    // build them from user_profiles + RAG memory, with PDF option awareness.
-    const autoFilled = Object.keys(field_values).length === 0;
-    if (autoFilled && fields && fields.length > 0) {
-      const enriched = fields.map((f: any) => {
+    // Auto-fill : les valeurs tapées par l'utilisateur sont prioritaires ;
+    // les champs restés vides sont complétés depuis le Profil + la Base de connaissances.
+    const valueOf = (f: any) =>
+      field_values[f.id] ?? field_values[f.acro_field_name ?? ""] ?? field_values[f.field_name];
+    const missing = (fields ?? []).filter((f: any) => {
+      const v = valueOf(f);
+      return v == null || v === "";
+    });
+    if (missing.length > 0) {
+      const enriched = missing.map((f: any) => {
         const meta = (f.acro_field_name && acroMeta.get(f.acro_field_name))
           ?? acroMeta.get(f.field_name);
         return {
@@ -394,8 +427,10 @@ serve(async (req) => {
         };
       });
       const auto = await autoFillFromProfileAndRag(supabase, userId, enriched);
-      field_values = auto;
-      console.log("[fill-document] auto-filled", Object.keys(auto).length, "of", fields.length, "fields");
+      for (const [k, v] of Object.entries(auto)) {
+        if (field_values[k] == null || field_values[k] === "") field_values[k] = v;
+      }
+      console.log("[fill-document] auto-filled", Object.keys(auto).length, "of", missing.length, "empty fields");
     }
 
     let acroFilled = 0;
@@ -413,7 +448,7 @@ serve(async (req) => {
       for (const f of formFields) {
         acroTotal++;
         const name = f.getName();
-        const type = f.constructor.name;
+        const type = fieldKind(f);
         let isFilled = false;
         try {
           if (type === "PDFTextField") {
@@ -492,7 +527,7 @@ serve(async (req) => {
         matchedKeys[name] = name;
         try {
           const f = form.getField(name);
-          const type = f.constructor.name;
+          const type = fieldKind(f);
           if (type === "PDFTextField") {
             const tf = form.getTextField(name);
             tf.setText(value);
@@ -518,7 +553,12 @@ serve(async (req) => {
       console.log("[fill-document] matched:", matchedKeys, "unmatched:", unmatchedKeys);
       (globalThis as any).__acroDebug = { acroFieldNames, matchedKeys, unmatchedKeys };
 
-      if (acroFilled > 0 && flatten) form.flatten();
+      if (acroFilled > 0 && flatten) {
+        try { form.updateFieldAppearances(helv); } catch (e) {
+          console.warn("[fill-document] updateFieldAppearances failed:", (e as Error).message);
+        }
+        form.flatten({ updateFieldAppearances: false });
+      }
     } catch (_) { /* no form present */ }
 
     let filled = acroFilled;
@@ -538,6 +578,7 @@ serve(async (req) => {
 
       // Try widget-rect overlay using pdf-lib's exact rectangles.
       let widgetDrawn = 0;
+      const overlays: Array<{ pageIndex: number; x: number; y: number; size: number; text: string }> = [];
       try {
         const form = pdf.getForm();
         const formFields = form.getFields();
@@ -575,7 +616,7 @@ serve(async (req) => {
               }
               drawValue += "…";
             }
-            page.drawText(drawValue, { x, y, size: fontSize, font: helv, color: rgb(0, 0, 0) });
+            overlays.push({ pageIndex, x, y, size: fontSize, text: drawValue });
             widgetDrawn++;
             console.log("[fill-document] widget overlay", { name, pageIndex, x, y, fontSize });
           }
@@ -583,6 +624,19 @@ serve(async (req) => {
         }
       } catch (e) {
         console.warn("[fill-document] widget overlay failed:", (e as Error).message);
+      }
+
+      if (overlays.length > 0) {
+        try {
+          const form = pdf.getForm();
+          try { form.flatten(); } catch (_) {
+            for (const ff of form.getFields()) { try { form.removeField(ff); } catch (_) { /* ignore */ } }
+          }
+        } catch (_) { /* ignore */ }
+        for (const o of overlays) {
+          const pg = pages[o.pageIndex];
+          if (pg) pg.drawText(o.text, { x: o.x, y: o.y, size: o.size, font: helv, color: rgb(0, 0, 0) });
+        }
       }
 
       if (widgetDrawn > 0) {
@@ -616,7 +670,7 @@ serve(async (req) => {
           const valueSize = 12;
           const lineGap = 8;
 
-          summary.drawText("Filled fields", {
+          summary.drawText("Champs remplis", {
             x: margin, y: cursorY, size: titleSize, font: helv, color: rgb(0, 0, 0),
           });
           cursorY -= titleSize + 16;
@@ -666,6 +720,7 @@ serve(async (req) => {
       filled,
     });
 
+    cleanDanglingAnnots(pdf);
     const outBytes = await pdf.save();
     const outPath = `filled/${document_id}.pdf`;
     const { error: upErr } = await supabase.storage

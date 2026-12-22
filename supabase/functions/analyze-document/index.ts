@@ -1,7 +1,7 @@
 import { aiFetch } from "../_shared/ai.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
-import { PDFDocument } from "https://esm.sh/pdf-lib@1.17.1";
+import { PDFDocument, PDFCheckBox, PDFDropdown, PDFOptionList, PDFRadioGroup, PDFSignature } from "npm:pdf-lib@1.17.1";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -121,11 +121,10 @@ serve(async (req) => {
         pdfPageCount = pages.length;
         const form = pdfDoc.getForm();
         for (const f of form.getFields()) {
-          const ctor = f.constructor.name;
           let semantic = "text";
-          if (ctor === "PDFCheckBox") semantic = "checkbox";
-          else if (ctor === "PDFDropdown" || ctor === "PDFOptionList" || ctor === "PDFRadioGroup") semantic = "select";
-          else if (ctor === "PDFSignature") semantic = "signature";
+          if (f instanceof PDFCheckBox) semantic = "checkbox";
+          else if (f instanceof PDFDropdown || f instanceof PDFOptionList || f instanceof PDFRadioGroup) semantic = "select";
+          else if (f instanceof PDFSignature) semantic = "signature";
 
           // Each field can have multiple widget annotations (one per page placement).
           // We emit one entry per widget so each visible box is filled.
