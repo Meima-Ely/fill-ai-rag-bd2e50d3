@@ -2,7 +2,7 @@ import { appUrl, emailConfigured, fromAddress, resendFetch } from "../_shared/em
 import { brandedEmail, capitalize, companyOf, esc, type Brand } from "../_shared/brand-email.ts";
 // Public endpoint — submit signature (with optional field values)
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
-import { PDFDocument, StandardFonts, rgb, PDFTextField, PDFCheckBox, PDFDropdown, PDFOptionList, PDFRadioGroup } from "npm:pdf-lib@1.17.1";
+import { PDFDocument, StandardFonts, rgb, PDFTextField, PDFCheckBox, PDFDropdown, PDFOptionList, PDFRadioGroup, PDFName, PDFArray, PDFRef } from "npm:pdf-lib@1.17.1";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -39,6 +39,16 @@ function dataUrlToBytes(dataUrl: string): { bytes: Uint8Array; mime: string } {
   return { bytes, mime };
 }
 
+// « 2001-05-12 » -> « 12/05/2001 »
+function frDate(v: string): string {
+  const m = v.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : v;
+}
+
+function todayFr(): string {
+  return new Date().toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" });
+}
+
 async function fillFields(
   pdf: PDFDocument,
   fieldDefs: Array<any>,
@@ -69,7 +79,7 @@ async function fillFields(
     const v = fieldValues[f.id] ?? fieldValues[f.acro_field_name ?? ""] ?? fieldValues[f.field_name];
     if (v == null || v === "") continue;
     if (f.acro_field_name && acroNameSet.has(f.acro_field_name)) {
-      valueByAcro.set(f.acro_field_name, { value: String(v), def: f });
+      valueByAcro.set(f.acro_field_name, { value: frDate(String(v)), def: f });
     }
   }
   // Also accept field_values keyed directly by AcroForm name
@@ -90,7 +100,7 @@ async function fillFields(
         if (f instanceof PDFTextField || ctor === "PDFTextField" || ctor.includes("Text")) {
           const tf = form.getTextField(name);
           tf.setText(value);
-          try { tf.setFontSize(10); } catch (_) {}
+          try { tf.setFontSize(11); } catch (_) {}
           acroFilled++;
         } else if (f instanceof PDFCheckBox || ctor === "PDFCheckBox" || ctor.includes("Check")) {
           const cb = form.getCheckBox(name);
@@ -107,7 +117,7 @@ async function fillFields(
           try {
             const tf = form.getTextField(name);
             tf.setText(value);
-            try { tf.setFontSize(10); } catch (_) {}
+            try { tf.setFontSize(11); } catch (_) {}
             acroFilled++;
           } catch (_) {
             console.warn("[submit-signature] unknown field type for", name, "ctor:", ctor);
@@ -225,39 +235,69 @@ async function drawStamp(
   const cy = rect.y + rect.height / 2;
   const stroke = rgb(color.r, color.g, color.b);
 
+  let innerW: number;
+  let innerH: number;
   if (round) {
     const r = Math.min(rect.width, rect.height) / 2 - 2;
-    page.drawCircle({ x: cx, y: cy, size: r, borderColor: stroke, borderWidth: 2 });
+    page.drawCircle({ x: cx, y: cy, size: r, borderColor: stroke, borderWidth: 2, opacity: 0, borderOpacity: 0.9 });
+    page.drawCircle({ x: cx, y: cy, size: r - 4, borderColor: stroke, borderWidth: 0.7, opacity: 0, borderOpacity: 0.9 });
+    innerW = (r - 6) * 1.6;
+    innerH = (r - 6) * 1.6;
   } else {
-    page.drawRectangle({ x: rect.x + 2, y: rect.y + 2, width: rect.width - 4, height: rect.height - 4, borderColor: stroke, borderWidth: 2 });
+    const w = Math.min(rect.width - 4, 170);
+    page.drawRectangle({ x: cx - w / 2, y: rect.y + 2, width: w, height: rect.height - 4, borderColor: stroke, borderWidth: 2, opacity: 0, borderOpacity: 0.9 });
+    innerW = w - 12;
+    innerH = rect.height - 12;
   }
 
-  let cursorY = cy;
-  const showLogo = (stamp.show_logo ?? true) && brand?.logo_url;
+  // Nom de l'entreprise, sur 2 lignes si trop long
   const showName = stamp.show_company_name ?? true;
+  let lines: string[] = [];
+  let fontSize = 0;
+  if (showName) {
+    lines = [text];
+    fontSize = Math.min(10, innerW / Math.max(1, helvBold.widthOfTextAtSize(text, 1)));
+    const words = text.split(/\s+/);
+    if (fontSize < 7 && words.length > 1) {
+      const mid = Math.ceil(words.length / 2);
+      lines = [words.slice(0, mid).join(" "), words.slice(mid).join(" ")];
+      const widest = Math.max(...lines.map((l) => helvBold.widthOfTextAtSize(l, 1)));
+      fontSize = Math.min(10, innerW / Math.max(1, widest));
+    }
+    fontSize = Math.max(5, fontSize);
+  }
+  const textH = lines.length ? lines.length * (fontSize + 2) : 0;
 
+  const showLogo = (stamp.show_logo ?? true) && brand?.logo_url;
+  let logoH = 0;
+  let logoImg: any = null;
+  let logoW = 0;
   if (showLogo) {
     const bytes = await fetchImageBytes(brand.logo_url);
     if (bytes) {
       try {
-        const img = brand.logo_url.toLowerCase().endsWith(".jpg") || brand.logo_url.toLowerCase().endsWith(".jpeg")
+        logoImg = brand.logo_url.toLowerCase().endsWith(".jpg") || brand.logo_url.toLowerCase().endsWith(".jpeg")
           ? await pdf.embedJpg(bytes) : await pdf.embedPng(bytes);
-        const maxH = rect.height * 0.35;
-        const scale = Math.min((rect.width * 0.6) / img.width, maxH / img.height);
-        const w = img.width * scale, h = img.height * scale;
-        page.drawImage(img, { x: cx - w / 2, y: cy + (showName ? 2 : -h / 2), width: w, height: h });
-        if (showName) cursorY = cy - 2;
-      } catch (_) {}
+        const maxH = Math.max(8, innerH - textH - 4) * (lines.length ? 0.75 : 1);
+        const scale = Math.min((innerW * 0.8) / logoImg.width, maxH / logoImg.height);
+        logoW = logoImg.width * scale;
+        logoH = logoImg.height * scale;
+      } catch (_) { logoImg = null; }
     }
   }
 
-  if (showName) {
-    const fontSize = Math.max(6, Math.min(11, rect.width / Math.max(text.length * 0.55, 8)));
-    const tw = helvBold.widthOfTextAtSize(text, fontSize);
-    page.drawText(text, {
-      x: cx - tw / 2, y: showLogo ? cursorY - fontSize - 2 : cy - fontSize / 2,
-      size: fontSize, font: helvBold, color: stroke,
-    });
+  const total = logoH + (logoH && textH ? 3 : 0) + textH;
+  let cursor = cy + total / 2;
+  if (logoImg) {
+    cursor -= logoH;
+    page.drawImage(logoImg, { x: cx - logoW / 2, y: cursor, width: logoW, height: logoH, opacity: 0.95 });
+    if (textH) cursor -= 3;
+  }
+  for (const l of lines) {
+    cursor -= fontSize;
+    const tw = helvBold.widthOfTextAtSize(l, fontSize);
+    page.drawText(l, { x: cx - tw / 2, y: cursor, size: fontSize, font: helvBold, color: stroke, opacity: 0.9 });
+    cursor -= 2;
   }
 }
 
@@ -365,7 +405,7 @@ function collectSignaturePlacements(
     matchedFields.push(ff);
   }
 
-  if (stampEnabled && placements.length >= 2 && !placements.some(p => p.target === "company")) {
+  if (placements.length >= 2 && !placements.some(p => p.target === "company")) {
     placements[placements.length - 1].target = "company";
     console.log("[submit-signature] auto-classified last sig field as company (stamp enabled)");
   }
@@ -404,25 +444,33 @@ async function drawSignaturePlacements(
   const pages = pdf.getPages();
   let signerDrawn = 0, companyDrawn = 0;
 
+  const dateLine = (page: any, rect: { x: number; y: number; width: number }, txt: string) => {
+    const size = 7.5;
+    const w = helv.widthOfTextAtSize(txt, size);
+    page.drawText(txt, { x: rect.x + (rect.width - w) / 2, y: rect.y + 2, size, font: helv, color: rgb(0.45, 0.47, 0.52) });
+  };
+
   for (const p of placements) {
     const page = pages[p.pageIndex];
     if (!page) continue;
+    // On garde une bande en bas du cadre pour la date
+    const area = { x: p.rect.x, y: p.rect.y + 11, width: p.rect.width, height: Math.max(20, p.rect.height - 11) };
     try {
       if (p.target === "company") {
-        if (!stampEnabled) {
-          console.log("[submit-signature] skipping company field (stamp disabled):", p.label);
-          continue;
-        }
-        await drawStamp(pdf, page, p.rect, brand, helv, helvBold);
+        // Cachet de l'entreprise : toujours apposé automatiquement (image importée ou cachet généré)
+        await drawStamp(pdf, page, area, brand, helv, helvBold);
+        dateLine(page, p.rect, `Cachet apposé électroniquement le ${todayFr()}`);
         companyDrawn++;
       } else {
-        await drawSignerSignature(pdf, page, p.rect, signatureDataUrl);
+        await drawSignerSignature(pdf, page, area, signatureDataUrl);
+        dateLine(page, p.rect, `Signé électroniquement le ${todayFr()}`);
         signerDrawn++;
       }
     } catch (e) {
       console.warn("[submit-signature] failed drawing", p.target, "on", p.acroName, (e as Error).message);
     }
   }
+  void stampEnabled;
 
   let fallback = false;
   if (signerDrawn === 0) {
@@ -473,6 +521,18 @@ async function buildSignedPdf(
 
   // 3. Draw signatures + stamp AFTER flatten so they sit on top.
   await drawSignaturePlacements(pdf, placements, brandConfig, signatureDataUrl, helv, helvBold);
+
+  // Après flatten(), pdf-lib laisse dans les pages des références vers les champs supprimés :
+  // on les retire pour obtenir un PDF propre (sinon certains lecteurs affichent des erreurs).
+  for (const pg of pdf.getPages()) {
+    try {
+      const annots = pg.node.lookupMaybe(PDFName.of("Annots"), PDFArray);
+      if (!annots) continue;
+      const keep = annots.asArray().filter((a) => !(a instanceof PDFRef) || pdf.context.lookup(a) !== undefined);
+      if (keep.length === 0) pg.node.delete(PDFName.of("Annots"));
+      else pg.node.set(PDFName.of("Annots"), pdf.context.obj(keep));
+    } catch (_) { /* ignore */ }
+  }
 
   const out = await pdf.save();
   console.log(`[submit-signature] uploading signed PDF to ${outputPath} (${out.byteLength} bytes)`);

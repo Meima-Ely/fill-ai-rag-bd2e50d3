@@ -61,7 +61,7 @@ async function generateTemplate(templateType: string, prompt: string, details?: 
   const apiKey = Deno.env.get("GEMINI_API_KEY");
   if (!apiKey) throw new Error("GEMINI_API_KEY missing");
 
-  const sys = `You design professional, legally-sound business documents. Produce a clear ${templateType} with concise sections and a list of fillable fields the recipient must complete. Do NOT include any signature, "cachet", or stamp fields — those will be appended automatically. Keep field labels short (max 4 words). Only create fields for information the RECIPIENT must provide about themselves (identity, contact details, role). Never create fields for information already given in the request (dates, durations, amounts, company details): write it directly in the document text. If the document is an internship/stage contract and the request gives no start date, include two date fields labeled exactly "Date de début" and "Date de fin".`;
+  const sys = `You design professional, legally-sound business documents. Produce a clear ${templateType} with concise sections and a list of fillable fields the recipient must complete. Do NOT include any signature, "cachet", or stamp fields — those will be appended automatically. Keep field labels short (max 4 words). Only create fields for information the RECIPIENT must provide about themselves (identity, contact details, role). Never create fields for information already given in the request (dates, durations, amounts, company details): write it directly in the document text. If the document is an internship/stage contract and the request gives no start date, include two date fields labeled exactly "Date de début" and "Date de fin". Do NOT write a parties section ("Entre les soussignés", "Identification des parties"), do NOT write a final signature section ("Fait à…", "Signatures", "Lu et approuvé") and NEVER leave blanks or placeholders (____, ......, [Nom], XX): the parties block with the recipient's identity and the signature block are added automatically. Refer to the recipient only by role (« le Stagiaire », « le Client », « le Prestataire »…). Write in the language of the description.`;
   const userMsg = `Document type: ${templateType}\n\nDescription:\n${prompt}\n\n${
     details ? "Details:\n" + Object.entries(details).map(([k, v]) => `- ${k}: ${v}`).join("\n") : ""
   }`;
@@ -153,7 +153,12 @@ async function embedLogo(pdf: PDFDocument, logo: { bytes: Uint8Array; mime: stri
   }
 }
 
-async function renderPdf(tpl: TemplateData, brand: BrandConfig, supabase: ReturnType<typeof createClient>) {
+async function renderPdf(
+  tpl: TemplateData,
+  brand: BrandConfig,
+  supabase: ReturnType<typeof createClient>,
+  opts: { role: string; parties: boolean } = { role: "Signataire", parties: false },
+) {
   const pdf = await PDFDocument.create();
   const font = await pdf.embedFont(StandardFonts.Helvetica);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
@@ -281,7 +286,7 @@ async function renderPdf(tpl: TemplateData, brand: BrandConfig, supabase: Return
   const wrap = (text: string, fnt: PDFFont, size: number, maxW: number) => {
     const lines: string[] = [];
     for (const para of text.split(/\n+/)) {
-      const words = para.split(/\s+/);
+      const words = para.split(/[ \t]+/);
       let cur = "";
       for (const w of words) {
         const t = cur ? cur + " " + w : w;
@@ -299,57 +304,127 @@ async function renderPdf(tpl: TemplateData, brand: BrandConfig, supabase: Return
 
   // Title
   newPageIfNeeded(40);
-  page.drawText(tpl.title, { x: MARGIN, y, size: 22, font: bold, color: primary });
-  y -= 12;
-  page.drawRectangle({ x: MARGIN, y, width: 60, height: 2, color: primary });
-  y -= 24;
-
-  // Sections
-  for (const s of tpl.sections) {
+  for (const line of wrap(tpl.title, bold, 22, MAX_W)) {
     newPageIfNeeded(28);
-    page.drawText(s.heading, { x: MARGIN, y, size: 13, font: bold, color: primary });
-    y -= 18;
-    const lines = wrap(s.body, font, 11, MAX_W);
-    for (const line of lines) {
-      newPageIfNeeded(16);
-      page.drawText(line, { x: MARGIN, y, size: 11, font, color: dark });
-      y -= 15;
-    }
-    y -= 10;
+    page.drawText(line, { x: MARGIN, y, size: 22, font: bold, color: primary });
+    y -= 26;
   }
-
-  // Fields section
-  y -= 10;
-  newPageIfNeeded(40);
-  page.drawText("À compléter", { x: MARGIN, y, size: 14, font: bold, color: primary });
-  y -= 24;
+  y += 14;
+  page.drawRectangle({ x: MARGIN, y, width: 60, height: 2, color: primary });
+  y -= 26;
 
   const fieldMeta: Array<{ name: string; label: string; type: string }> = [];
+  const indexed = tpl.fields.map((f, i) => ({ f, i }));
+  const dataFields = indexed.filter((x) => x.f.type !== "signature");
+  const sigFields = indexed.filter((x) => x.f.type === "signature");
+  const company = brand.company_name?.trim() || "";
+  const role = opts.role || "Signataire";
+  const faint = rgb(0.78, 0.8, 0.85);
 
-  tpl.fields.forEach((f, i) => {
-    const fieldH = f.type === "signature" ? 50 : 28;
-    newPageIfNeeded(fieldH + 22);
-    page.drawText(f.label + (f.type === "date" ? " (date)" : f.type === "signature" ? " (signature)" : ""), {
-      x: MARGIN, y, size: 10, font: bold, color: primary,
+  const paragraph = (text: string, fnt: PDFFont = font, size = 11, color = dark) => {
+    for (const line of wrap(text, fnt, size, MAX_W)) {
+      newPageIfNeeded(16);
+      page.drawText(line, { x: MARGIN, y, size, font: fnt, color });
+      y -= 15;
+    }
+  };
+
+  // Champ « Libellé : ……… » écrit dans la même police que le texte
+  const lineField = (label: string, i: number, type: string) => {
+    newPageIfNeeded(24);
+    const lbl = `${label} :`;
+    const x0 = MARGIN + 14;
+    page.drawText(lbl, { x: x0, y, size: 11, font: bold, color: dark });
+    const fx = x0 + bold.widthOfTextAtSize(lbl, 11) + 6;
+    const fw = MARGIN + MAX_W - fx;
+    page.drawLine({
+      start: { x: fx, y: y - 3 }, end: { x: fx + fw, y: y - 3 },
+      thickness: 0.6, color: faint, dashArray: [1.5, 2],
     });
-    y -= 14;
     const name = `field_${i}`;
     const tf = form.createTextField(name);
     tf.addToPage(page, {
-      x: MARGIN,
-      y: y - fieldH + 4,
-      width: MAX_W,
-      height: fieldH,
-      borderWidth: 1,
-      borderColor: rgb(0.7, 0.75, 0.85),
-      backgroundColor: rgb(0.97, 0.98, 1),
+      x: fx, y: y - 4, width: fw, height: 16,
+      borderWidth: 0, borderColor: undefined, backgroundColor: undefined, textColor: dark,
     });
-    if (f.placeholder) {
-      try { tf.setText(""); } catch (_) {}
+    try { tf.setFontSize(11); } catch (_) { /* ignore */ }
+    fieldMeta.push({ name, label, type });
+    y -= 22;
+  };
+
+  // Bloc « Entre les soussignés » (ou « Informations du client ») avec les champs à remplir
+  if (dataFields.length > 0) {
+    newPageIfNeeded(60);
+    if (opts.parties) {
+      page.drawText("Entre les soussignés", { x: MARGIN, y, size: 13, font: bold, color: primary });
+      y -= 20;
+      const coord = [brand.address, brand.phone ? `tél. ${brand.phone}` : ""].filter(Boolean).join(", ");
+      paragraph(`${company || "L'Entreprise"}${coord ? ", " + coord : ""}, ci-après dénommée «\u00a0l'Entreprise\u00a0»,`);
+      y -= 6;
+      page.drawText("Et", { x: MARGIN, y, size: 11, font: bold, color: dark });
+      y -= 20;
+    } else {
+      page.drawText(`Informations du ${role.toLowerCase()}`, { x: MARGIN, y, size: 13, font: bold, color: primary });
+      y -= 22;
     }
-    fieldMeta.push({ name, label: f.label, type: f.type });
-    y -= fieldH + 12;
-  });
+    for (const { f, i } of dataFields) lineField(f.label, i, f.type);
+    if (opts.parties) {
+      y -= 2;
+      paragraph(`ci-après dénommé(e) «\u00a0le\u00a0${role}\u00a0».`);
+    }
+    y -= 14;
+  }
+
+  // Sections
+  for (const sct of tpl.sections) {
+    newPageIfNeeded(28);
+    page.drawText(sct.heading, { x: MARGIN, y, size: 13, font: bold, color: primary });
+    y -= 18;
+    paragraph(sct.body);
+    y -= 10;
+  }
+
+  // Bloc signatures : entreprise à gauche (cachet automatique), destinataire à droite
+  if (sigFields.length > 0) {
+    const BOX_H = 92;
+    newPageIfNeeded(40 + 30 + BOX_H + 10);
+    y -= 6;
+    page.drawText("Signatures", { x: MARGIN, y, size: 13, font: bold, color: primary });
+    y -= 16;
+    page.drawText("Document signé électroniquement. La date de signature figure dans chaque cadre.", {
+      x: MARGIN, y, size: 9, font, color: gray,
+    });
+    y -= 22;
+    const isCompany = (l: string) => /cachet|tampon|stamp|entreprise/i.test(l);
+    const ordered = [...sigFields].sort((a, b) => Number(isCompany(b.f.label)) - Number(isCompany(a.f.label)));
+    const GAP = 20;
+    const colW = (MAX_W - GAP) / 2;
+    const top = y;
+    ordered.forEach(({ f, i }, k) => {
+      const comp = isCompany(f.label);
+      const col = ordered.length === 1 ? 1 : k;
+      const x = MARGIN + col * (colW + GAP);
+      const title = comp ? `Pour ${company || "l'Entreprise"}` : `Le ${role}`;
+      const sub = comp ? "Cachet et signature" : "Lu et approuvé";
+      page.drawText(truncate(title, bold, 11, colW), { x, y: top, size: 11, font: bold, color: dark });
+      page.drawText(sub, { x, y: top - 13, size: 9, font, color: gray });
+      const boxY = top - 20 - BOX_H;
+      page.drawRectangle({
+        x, y: boxY, width: colW, height: BOX_H,
+        color: rgb(0.985, 0.988, 0.995), borderColor: faint, borderWidth: 0.8,
+      });
+      const name = `field_${i}`;
+      const tf = form.createTextField(name);
+      tf.addToPage(page, {
+        x: x + 4, y: boxY + 4, width: colW - 8, height: BOX_H - 8,
+        borderWidth: 0, borderColor: undefined, backgroundColor: undefined,
+      });
+      fieldMeta.push({ name, label: f.label, type: f.type });
+    });
+    y = top - 20 - BOX_H - 14;
+  }
+
+  fieldMeta.sort((a, b) => Number(a.name.slice(6)) - Number(b.name.slice(6)));
 
   // Page numbers (after all pages exist)
   const pages = pdf.getPages();
@@ -532,7 +607,20 @@ Deno.serve(async (req) => {
       tpl.fields.push({ label, type: "signature" });
     }
 
-    const { bytes, fieldMeta } = await renderPdf(tpl, brand, supabase);
+    // Retire les sections « parties » / « signatures » écrites par l'IA (on les ajoute nous-mêmes)
+    // et les blancs du type ______ ou ……
+    tpl.sections = (tpl.sections ?? [])
+      .filter((sct) => !/^\s*(signatures?|entre les soussign|identification des parties|les parties|fait [àa])/i.test(sct.heading ?? ""))
+      .map((sct) => ({
+        ...sct,
+        body: String(sct.body ?? "").replace(/_{3,}|\.{4,}|…{2,}/g, "").replace(/[ \t]{2,}/g, " "),
+      }));
+
+    const signerLabel = signatureLabels.find((l) => !/cachet|tampon|stamp/i.test(l)) ?? "Signature";
+    const role = signerLabel.replace(/^signature\s*/i, "").trim() || "Signataire";
+    const t0 = String(template_type).toLowerCase();
+    const parties = t0 === "contract" || t0 === "nda";
+    const { bytes, fieldMeta } = await renderPdf(tpl, brand, supabase, { role, parties });
     console.log("[generate-template] final fields:", fieldMeta.map((f) => `${f.name}=${f.label}(${f.type})`).join(", "));
 
     const documentId = crypto.randomUUID();
@@ -588,7 +676,7 @@ Deno.serve(async (req) => {
         acro_field_name: f.name,
         field_type: f.type === "date" ? "date" : f.type === "signature" ? "signature" : "text",
         page_number: 1,
-        required: f.type === "signature" && /^signature/i.test(f.label),
+        required: f.type !== "signature" || /^signature/i.test(f.label),
         source: "ai_template",
       }));
       const { error: fErr } = await supabase.from("document_fields").insert(rows);
