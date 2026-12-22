@@ -24,17 +24,24 @@ def creer_controleur() -> Agent:
 def tache_controle(controleur: Agent, analyse: Task) -> Task:
     return Task(
         description=(
-            "Vérifie l'analyse. Les informations obligatoires sont : le type de document, le nom "
-            "du destinataire, un e-mail valide et l'objet du document. Le montant est obligatoire "
-            "pour un devis ou une facture.\n"
+            "Vérifie l'analyse.\n"
+            "Les SEULES informations obligatoires sont : le type de document, le prénom ou le nom du "
+            "destinataire, un e-mail valide et l'objet. Pour un devis ou une facture, le montant est aussi obligatoire.\n"
+            "Ne demande JAMAIS au directeur les informations personnelles du destinataire (nom complet, "
+            "date de naissance, adresse, téléphone, pièce d'identité, fonction ou titre) : le destinataire "
+            "les remplira lui-même dans le formulaire du document avant de signer.\n"
+            "Si la date de début n'est pas donnée, écris « à compter de la date de signature ». "
+            "Si les modalités de paiement ne sont pas données, prévois un paiement par virement à la fin de la prestation.\n\n"
             "Réponds UNIQUEMENT avec un objet JSON contenant les clés suivantes :\n"
             '- "template_type" : "contract", "nda", "quote" ou "invoice"\n'
             '- "signer_name" : nom du destinataire\n'
             '- "signer_email" : e-mail du destinataire\n'
             f'- "prompt" : description complète du document à rédiger, en français, au nom de {ENTREPRISE}, '
-            "avec toutes les informations (durée, montant en MRU, objet, dates)\n"
+            "avec toutes les informations connues (durée, montant en MRU, objet, dates). Termine par : "
+            "« Le destinataire doit compléter lui-même les champs : nom complet, date de naissance, adresse, "
+            "téléphone, fonction. »\n"
             '- "resume" : résumé de 2 à 4 lignes pour le directeur\n'
-            '- "manquant" : liste des informations obligatoires manquantes (liste vide si tout est bon)'
+            '- "manquant" : liste des informations OBLIGATOIRES manquantes (liste vide si tout est bon)'
         ),
         expected_output="Un objet JSON valide, sans aucun texte autour.",
         agent=controleur,
