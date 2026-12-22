@@ -1,4 +1,5 @@
 import { appUrl, emailConfigured, fromAddress, resendFetch } from "../_shared/email.ts";
+import { brandedEmail, capitalize, companyOf, esc, loadBrand } from "../_shared/brand-email.ts";
 // Owner-only — resend signature invitation
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 
@@ -49,17 +50,26 @@ Deno.serve(async (req) => {
     const signUrl = `${baseUrl}/sign/${r.token}`;
 
     if (emailConfigured()) {
+      const brand = await loadBrand(supabase, user.id);
+      const companyName = companyOf(brand);
+      const docName = doc?.name ?? "votre document";
+      const { html, text } = brandedEmail(brand, {
+        preheader: `Petit rappel : « ${docName} » attend toujours votre signature.`,
+        title: `Bonjour ${capitalize(r.signer_name) || "Madame, Monsieur"},`,
+        intro: `Petit rappel : <strong>${esc(companyName)}</strong> attend toujours votre signature. Cela ne prend que 2 minutes.`,
+        docName,
+        docSubtitle: `En attente de votre signature`,
+        buttonLabel: "Signer maintenant",
+        buttonUrl: signUrl,
+        showLinkFallback: true,
+        note: "🔒 Ce lien est personnel et sécurisé. Merci de ne pas le transférer.",
+      });
       await resendFetch("/emails", {
-          from: fromAddress("FillAI"),
-          to: [r.signer_email],
-          subject: `Reminder: please sign ${doc?.name ?? "your document"}`,
-          html: `<div style="font-family:'DM Sans',Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;">
-            <h2>Hi ${r.signer_name},</h2>
-            <p>This is a friendly reminder to sign <strong>${doc?.name ?? "your document"}</strong>.</p>
-            <div style="text-align:center;margin:24px 0;">
-              <a href="${signUrl}" style="background:#0070e8;color:#fff;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:600;">Review & sign</a>
-            </div>
-          </div>`,
+        from: fromAddress(companyName),
+        to: [r.signer_email],
+        subject: `⏰ Rappel : ${docName} — signature en attente`,
+        html,
+        text,
       });
     }
 

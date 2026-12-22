@@ -28,7 +28,7 @@ def tache_redaction(redacteur: Agent, d: dict) -> Task:
             f"- prompt : {d['prompt']}\n"
             f"- signer_name : {d['signer_name']}\n"
             f"- signer_email : {d['signer_email']}\n"
-            f"- message : Bonjour {d['signer_name']}, voici le document de {ENTREPRISE} à signer.\n"
+            "- message : Merci de compléter vos informations et de signer ce document. Pour toute question, n'hésitez pas à nous contacter.\n"
             "Ensuite, donne le titre du document et le lien de signature (sign_url) renvoyés par l'outil."
         ),
         expected_output="Le titre du document et le lien de signature.",

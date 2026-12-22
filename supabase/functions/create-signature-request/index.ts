@@ -1,8 +1,6 @@
 import { appUrl, emailConfigured, fromAddress, resendFetch } from "../_shared/email.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
-import * as React from "npm:react@18.3.1";
-import { renderAsync } from "npm:@react-email/components@0.0.22";
-import { template as signatureRequestTemplate } from "../_shared/transactional-email-templates/signature-request.tsx";
+import { brandedEmail, capitalize, companyOf, esc, loadBrand } from "../_shared/brand-email.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -104,31 +102,27 @@ Deno.serve(async (req) => {
     try {
       if (!emailConfigured()) throw new Error("RESEND_API_KEY is not configured");
 
-      const { data: ws } = await supabase
-        .from("workspaces")
-        .select("brand_config")
-        .eq("user_id", user.id)
-        .maybeSingle();
-      const companyName =
-        (ws?.brand_config as any)?.company_name?.trim() || "FillAI";
-
-      const templateData = {
-        signerName: signer_name,
-        senderName: companyName,
-        documentName: doc.name,
+      const brand = await loadBrand(supabase, user.id);
+      const companyName = companyOf(brand);
+      const prenom = capitalize(signer_name) || "Madame, Monsieur";
+      const { html, text } = brandedEmail(brand, {
+        preheader: `${companyName} vous invite à signer « ${doc.name} » — environ 2 minutes.`,
+        title: `Bonjour ${prenom},`,
+        intro: `<strong>${esc(companyName)}</strong> vous a envoyé un document à signer électroniquement. Tout se fait en ligne, depuis votre ordinateur ou votre téléphone.`,
+        docName: doc.name,
+        docSubtitle: `Envoyé par ${companyName} · environ 2 minutes`,
         message: message ?? null,
-        signUrl,
-      };
-      const html = await renderAsync(
-        React.createElement(signatureRequestTemplate.component, templateData),
-      );
-      const text = await renderAsync(
-        React.createElement(signatureRequestTemplate.component, templateData),
-        { plainText: true },
-      );
-      const subject = typeof signatureRequestTemplate.subject === "function"
-        ? signatureRequestTemplate.subject(templateData)
-        : signatureRequestTemplate.subject;
+        steps: [
+          "Lisez le document",
+          "Complétez vos informations personnelles",
+          "Dessinez votre signature — le cachet de l'entreprise est ajouté automatiquement",
+        ],
+        buttonLabel: "Consulter et signer",
+        buttonUrl: signUrl,
+        showLinkFallback: true,
+        note: "🔒 Ce lien est personnel et sécurisé. Merci de ne pas le transférer.",
+      });
+      const subject = `✍️ ${doc.name} — document à signer`;
 
       const resp = await resendFetch("/emails", {
         from: fromAddress(companyName),

@@ -1,4 +1,5 @@
 import { appUrl, emailConfigured, fromAddress, resendFetch } from "../_shared/email.ts";
+import { brandedEmail, capitalize, companyOf, esc, type Brand } from "../_shared/brand-email.ts";
 // Public endpoint — submit signature (with optional field values)
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { PDFDocument, StandardFonts, rgb, PDFTextField, PDFCheckBox, PDFDropdown, PDFOptionList, PDFRadioGroup } from "npm:pdf-lib@1.17.1";
@@ -9,30 +10,22 @@ const corsHeaders = {
 };
 
 
-async function sendConfirmation(to: string, name: string, docName: string, signedUrl: string | null) {
+async function sendConfirmation(to: string, name: string, docName: string, signedUrl: string | null, brand: Brand) {
   if (!emailConfigured()) return;
-  const downloadBtn = signedUrl ? `
-    <div style="text-align:center;margin:24px 0;">
-      <a href="${signedUrl}" style="display:inline-block;background:#0070e8;color:#fff;text-decoration:none;font-weight:600;padding:12px 24px;border-radius:8px;font-size:14px;">
-        Télécharger le document signé
-      </a>
-    </div>
-    <p style="font-size:12px;color:#94a3b8;text-align:center;">Lien valide 7 jours.</p>
-  ` : `<p style="font-size:13px;color:#475569;">Tu recevras une copie signée sous peu.</p>`;
-  const html = `
-  <div style="font-family:'DM Sans',Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#0F1A23;">
-    <div style="text-align:center;margin-bottom:24px;">
-      <div style="display:inline-block;background:#0070e8;color:#fff;font-weight:700;padding:8px 16px;border-radius:8px;">FillAI</div>
-    </div>
-    <h2>Merci, ${name} !</h2>
-    <p style="font-size:14px;line-height:1.6;color:#475569;">
-      Ta signature sur <strong>${docName}</strong> a bien été enregistrée.
-    </p>
-    ${downloadBtn}
-  </div>`;
+  const companyName = companyOf(brand);
+  const { html, text } = brandedEmail(brand, {
+    preheader: `Votre signature sur « ${docName} » est bien enregistrée.`,
+    title: `Merci ${capitalize(name)} ! ✅`,
+    intro: `Votre signature sur ce document a bien été enregistrée. <strong>${esc(companyName)}</strong> en a été informé.`,
+    docName,
+    docSubtitle: `Signé le ${new Date().toLocaleDateString("fr-FR", { day: "2-digit", month: "long", year: "numeric" })}`,
+    buttonLabel: signedUrl ? "Télécharger le document signé" : undefined,
+    buttonUrl: signedUrl,
+    note: signedUrl ? "Le lien de téléchargement est valable 7 jours. Pensez à enregistrer votre copie." : "Vous recevrez une copie signée sous peu.",
+  });
   await resendFetch("/emails", {
-    from: fromAddress("FillAI"),
-    to: [to], subject: `Signature confirmée : ${docName}`, html,
+    from: fromAddress(companyName),
+    to: [to], subject: `✅ Signature confirmée : ${docName}`, html, text,
   });
 }
 
@@ -570,11 +563,11 @@ Deno.serve(async (req) => {
     // so the request stays unsigned and the front-end shows a real error.
     let signedPdfUrl: string | null = null;
     let signedPdfPath: string | null = null;
+    const { data: ws } = await supabase
+      .from("workspaces").select("brand_config")
+      .eq("user_id", r.owner_id).maybeSingle();
+    const brandConfig = ws?.brand_config ?? {};
     if (doc?.file_path && doc.mime_type?.includes("pdf")) {
-      const { data: ws } = await supabase
-        .from("workspaces").select("brand_config")
-        .eq("user_id", r.owner_id).maybeSingle();
-      const brandConfig = ws?.brand_config ?? {};
       console.log("[submit-signature] brand_config loaded:", ws ? "yes" : "no",
         "stamp.enabled:", !!(brandConfig as any)?.stamp?.enabled);
 
@@ -607,7 +600,7 @@ Deno.serve(async (req) => {
     if (upErr) throw upErr;
 
     try {
-      await sendConfirmation(r.signer_email, r.signer_name, doc?.name ?? "your document", signedPdfUrl);
+      await sendConfirmation(r.signer_email, r.signer_name, doc?.name ?? "votre document", signedPdfUrl, brandConfig as Brand);
     } catch (e) { console.error("Confirmation email failed", e); }
 
     return new Response(JSON.stringify({ ok: true, signed_pdf_url: signedPdfUrl }), {
