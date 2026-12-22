@@ -54,7 +54,9 @@ async function invokeFn(name: string, jwt: string, body: unknown, userId?: strin
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     "Authorization": `Bearer ${jwt}`,
-    "apikey": SUPABASE_ANON_KEY,
+    // Les nouveaux projets Supabase refusent un appel dont l'apikey et l'Authorization
+    // contiennent deux clés différentes : en appel interne, on envoie la même clé.
+    "apikey": jwt === SUPABASE_SERVICE_ROLE_KEY ? SUPABASE_SERVICE_ROLE_KEY : SUPABASE_ANON_KEY,
   };
   // When invoking with the service-role key (MCP fai_ token path), pass the
   // resolved user id so downstream functions can scope queries to that user.
