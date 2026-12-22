@@ -25,7 +25,9 @@ def tache_analyse(analyste: Agent, message: str) -> Task:
         description=(
             f"Message du directeur : « {message} »\n\n"
             "Extrais : le type de document, le nom du destinataire, son e-mail, la durée, "
-            "le montant (en MRU), l'objet et tout autre détail utile. Indique ce qui manque."
+            "le montant (en MRU), l'objet et tout autre détail utile. Indique ce qui manque.\n"
+            "Ne compte PAS comme manquantes les informations personnelles du destinataire (nom complet, "
+            "date de naissance, adresse, téléphone, fonction) : il les remplira lui-même avant de signer."
         ),
         expected_output="La liste des informations trouvées et la liste de celles qui manquent.",
         agent=analyste,
