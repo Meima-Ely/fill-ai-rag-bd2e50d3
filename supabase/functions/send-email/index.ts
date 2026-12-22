@@ -52,7 +52,15 @@ Deno.serve(async (req) => {
     }
     const r = await resendFetch("/emails", payload);
     const data = await r.json();
-    if (!r.ok) return new Response(JSON.stringify({ error: data }), { status: r.status, headers: corsHeaders });
+    if (!r.ok) {
+      const raw = String(data?.message ?? data?.error ?? JSON.stringify(data));
+      const msg = /own email address|testing emails|verify a domain/i.test(raw)
+        ? "Sans domaine vérifié, Resend n'envoie qu'à l'adresse e-mail de ton compte Resend. Mets ton propre e-mail comme destinataire, ou vérifie ton domaine sur resend.com/domains."
+        : /daily|quota|rate limit/i.test(raw)
+        ? "Limite d'envoi Resend atteinte (100 e-mails par jour sur le plan gratuit). Réessaie demain."
+        : `Resend a refusé l'envoi : ${raw}`;
+      return new Response(JSON.stringify({ error: msg }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
     return new Response(JSON.stringify({ ok: true, provider: "resend", id: data.id }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
   } catch (e: any) {
     return new Response(JSON.stringify({ error: e?.message || String(e) }), { status: 500, headers: corsHeaders });

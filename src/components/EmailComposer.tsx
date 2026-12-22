@@ -101,8 +101,9 @@ export function EmailComposer({
         },
       });
       if (error) throw error;
-      if ((data as any)?.error) throw new Error(JSON.stringify((data as any).error));
-      toast.success(`E-mail envoyé via ${provider}`);
+      const apiErr = (data as any)?.error;
+      if (apiErr) throw new Error(typeof apiErr === "string" ? apiErr : (apiErr.message ?? JSON.stringify(apiErr)));
+      toast.success(`E-mail envoyé à ${recipients.join(", ")}`);
       onOpenChange(false);
     } catch (e: any) {
       toast.error(e.message || "Échec de l'envoi");
@@ -203,14 +204,10 @@ export function EmailComposer({
                 </div>
                 <Switch checked={attachPdf} onCheckedChange={setAttachPdf} />
               </div>
-              <div className="grid grid-cols-2 gap-2 pt-2">
-                <Button onClick={() => send("gmail")} disabled={sending} variant="outline">
-                  {sending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
-                  Envoyer via Gmail
-                </Button>
+              <div className="grid gap-2 pt-2">
                 <Button onClick={() => send("resend")} disabled={sending}>
                   {sending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
-                  Envoyer via Resend
+                  Envoyer l'e-mail
                 </Button>
               </div>
             </TabsContent>

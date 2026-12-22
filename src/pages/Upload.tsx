@@ -8,7 +8,6 @@ import {
   PenLine,
   Send,
   Download,
-  CloudUpload,
   Loader2,
   Sparkles,
   AlertCircle,
@@ -424,7 +423,7 @@ export default function Upload() {
         open={emailOpen}
         onOpenChange={(o) => {
           if (o) {
-            const attachPath = signedPath ?? doc?.file_path;
+            const attachPath = signedPath ?? filledPath ?? doc?.file_path;
             console.log("[Upload] Opening EmailComposer with attachment:", {
               usingSigned: !!signedPath,
               signedUrl,
@@ -437,7 +436,7 @@ export default function Upload() {
         }}
         documentId={doc?.id}
         documentName={doc?.name}
-        documentPath={signedPath ?? doc?.file_path}
+        documentPath={signedPath ?? filledPath ?? doc?.file_path}
         documentType={doc?.mime_type}
         fields={fields}
       />
@@ -997,20 +996,6 @@ function ExportStep({
   onCancelPlacement: () => void;
 }) {
   const [placerKey, setPlacerKey] = useState(0);
-  const [driveConnected, setDriveConnected] = useState<boolean | null>(null);
-  const [uploadingDrive, setUploadingDrive] = useState(false);
-
-  useEffect(() => {
-    (async () => {
-      try {
-        const { data } = await supabase.functions.invoke("connector-status", { body: {} });
-        setDriveConnected(!!(data as any)?.env?.google_drive);
-      } catch {
-        setDriveConnected(false);
-      }
-    })();
-  }, []);
-
   async function downloadFinal() {
     const url = previewUrl;
     if (!url) {
@@ -1028,69 +1013,6 @@ function ExportStep({
       URL.revokeObjectURL(obj);
     } catch {
       toast.error("Échec du téléchargement");
-    }
-  }
-
-  async function saveToDrive() {
-    if (!driveConnected) {
-      toast.info("Connecte d'abord Google Drive dans Paramètres → Connecteurs.");
-      return;
-    }
-    const pathToSend = filePath || doc.file_path;
-    console.log("[Upload] saveToDrive sending", {
-      filePath,
-      fallback_doc_file_path: doc.file_path,
-      pathToSend,
-      name: doc.name,
-      signed,
-    });
-    if (!pathToSend) {
-      toast.error("Aucun fichier disponible à téléverser pour le moment.");
-      return;
-    }
-    setUploadingDrive(true);
-    try {
-      const name = signed ? `signed-${doc.name}` : doc.name;
-      const { data, error } = await supabase.functions.invoke("drive-upload", {
-        body: { document_path: pathToSend, name },
-      });
-
-      // Try to surface the real error body when supabase wraps a non-2xx
-      if (error) {
-        let detail = error.message;
-        try {
-          const ctx: any = (error as any).context;
-          if (ctx && typeof ctx.text === "function") {
-            const body = await ctx.text();
-            console.error("[Upload] drive-upload error body:", body);
-            try {
-              const parsed = JSON.parse(body);
-              detail = parsed.error || parsed.message || body || detail;
-            } catch {
-              detail = body || detail;
-            }
-          }
-        } catch (parseErr) {
-          console.error("[Upload] failed to read drive-upload error context", parseErr);
-        }
-        throw new Error(detail);
-      }
-
-      if ((data as any)?.error) {
-        throw new Error(
-          typeof (data as any).error === "string" ? (data as any).error : "Échec du téléversement",
-        );
-      }
-
-      const link = (data as any)?.file?.webViewLink;
-      toast.success("Enregistré dans Google Drive", {
-        action: link ? { label: "Ouvrir", onClick: () => window.open(link, "_blank") } : undefined,
-      });
-    } catch (e: any) {
-      console.error("[Upload] saveToDrive failed", e);
-      toast.error(e?.message ?? "Échec de l'enregistrement sur Drive");
-    } finally {
-      setUploadingDrive(false);
     }
   }
 
@@ -1116,19 +1038,6 @@ function ExportStep({
             <Button variant="outline" onClick={onEmail} className="justify-start" disabled={!previewUrl}>
               <Send className="mr-2 h-4 w-4" />
               Envoyer par e-mail
-            </Button>
-            <Button
-              variant="outline"
-              className="justify-start"
-              onClick={saveToDrive}
-              disabled={uploadingDrive || driveConnected === null}
-            >
-              {uploadingDrive ? (
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              ) : (
-                <CloudUpload className="mr-2 h-4 w-4" />
-              )}
-              {uploadingDrive ? "Téléversement…" : "Enregistrer sur Drive"}
             </Button>
           </div>
         </CardContent>
