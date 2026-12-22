@@ -12,6 +12,7 @@ import {
   Wand2,
 } from "lucide-react";
 import { NavLink, useLocation } from "react-router-dom";
+import { useBrand } from "@/hooks/useBrand";
 
 import {
   Sidebar,
@@ -58,6 +59,9 @@ export function AppSidebar() {
         : "text-sidebar-foreground hover:bg-sidebar-accent"
     }`;
 
+  const { brand } = useBrand();
+  const companyLabel = brand.company_name?.trim() || "v2";
+
   return (
     <Sidebar collapsible="icon">
       <SidebarHeader className="border-b border-sidebar-border">
@@ -70,7 +74,7 @@ export function AppSidebar() {
             <div className="flex flex-col leading-tight">
               <span className="text-sm font-semibold">FillAI</span>
               <span className="text-[10px] uppercase tracking-wider text-muted-foreground">
-                v2 · BraindCode
+                {companyLabel}
               </span>
             </div>
           )}
