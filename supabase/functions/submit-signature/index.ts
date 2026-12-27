@@ -19,7 +19,7 @@ async function sendConfirmation(to: string, name: string, docName: string, signe
   const { html, text } = ar ? brandedEmail(brand, {
     lang: "ar",
     preheader: `تم تسجيل توقيعك على «${docName}» بنجاح.`,
-    title: `شكرًا ${capitalize(name)}! ✅`,
+    title: `شكرًا ${capitalize(name)}،`,
     intro: `تم تسجيل توقيعك على هذا المستند بنجاح، وتم إشعار <strong>${esc(companyName)}</strong>.`,
     docName,
     docSubtitle: `تم التوقيع بتاريخ ${dateAr}`,
@@ -28,7 +28,7 @@ async function sendConfirmation(to: string, name: string, docName: string, signe
     note: signedUrl ? "رابط التحميل صالح لمدة 7 أيام، احتفظ بنسختك." : "ستصلك نسخة موقّعة قريبًا.",
   }) : brandedEmail(brand, {
     preheader: `Votre signature sur « ${docName} » est bien enregistrée.`,
-    title: `Merci ${capitalize(name)} ! ✅`,
+    title: `Merci ${capitalize(name)},`,
     intro: `Votre signature sur ce document a bien été enregistrée. <strong>${esc(companyName)}</strong> en a été informé.`,
     docName,
     docSubtitle: `Signé le ${new Date().toLocaleDateString("fr-FR", { day: "2-digit", month: "long", year: "numeric" })}`,
@@ -38,7 +38,7 @@ async function sendConfirmation(to: string, name: string, docName: string, signe
   });
   await resendFetch("/emails", {
     from: fromAddress(companyName),
-    to: [to], subject: ar ? `✅ تم تأكيد التوقيع: ${docName}` : `✅ Signature confirmée : ${docName}`, html, text,
+    to: [to], subject: ar ? `تم تأكيد التوقيع: ${docName}` : `Signature confirmée : ${docName}`, html, text,
   });
 }
 

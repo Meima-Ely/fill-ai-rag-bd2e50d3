@@ -178,7 +178,7 @@ export default function Documents() {
                       </div>
                       {d.sig && (
                         <div className="mt-1 text-xs text-muted-foreground">
-                          ✍️ {L.signer} : <span className="font-medium text-foreground">{d.sig.signer_name || "—"}</span>
+                          {L.signer} : <span className="font-medium text-foreground">{d.sig.signer_name || "—"}</span>
                           {d.sig.signer_email && <span dir="ltr"> ({d.sig.signer_email})</span>}
                         </div>
                       )}

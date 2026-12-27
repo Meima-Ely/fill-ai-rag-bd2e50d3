@@ -39,28 +39,28 @@ TYPES = {
 # Textes du bot en français et en arabe (la langue suit celle du message du directeur)
 TXT = {
     "fr": {
-        "etude": "🧠 L'Analyste et le Contrôleur étudient ta demande…",
-        "err_analyse": "❌ Erreur pendant l'analyse : {e}",
-        "manque": "❓ Il me manque :\n{liste}\n\nEnvoie-moi ces informations.",
-        "resume": "📄 {type} pour {nom} ({email})\n\n{resume}\n\nJe l'envoie pour signature ?",
-        "ok": "✅ Envoyer", "annuler": "❌ Annuler",
-        "annule": "Annulé. Rien n'a été envoyé.",
-        "redaction": "✍️ Le Rédacteur génère le document avec FillAI et l'envoie…",
-        "err_envoi": "❌ Erreur pendant l'envoi : {e}",
-        "fini": "✅ Terminé ! Le document a été envoyé à {email} pour signature.\n\n🔗 Lien de signature :\n{url}",
-        "fini_brut": "✅ Terminé !\n\n{res}",
+        "etude": "Analyse de votre demande en cours…",
+        "err_analyse": "Une erreur est survenue pendant l'analyse : {e}",
+        "manque": "Il manque les informations suivantes :\n{liste}\n\nMerci de me les envoyer.",
+        "resume": "{type} pour {nom} ({email})\n\n{resume}\n\nVoulez-vous l'envoyer pour signature ?",
+        "ok": "Envoyer pour signature", "annuler": "Annuler",
+        "annule": "Demande annulée. Aucun document n'a été envoyé.",
+        "redaction": "Préparation du document et envoi en cours…",
+        "err_envoi": "Une erreur est survenue pendant l'envoi : {e}",
+        "fini": "Le document a été envoyé à {email} pour signature.\n\nLien de signature :\n{url}",
+        "fini_brut": "Envoi terminé.\n\n{res}",
     },
     "ar": {
-        "etude": "🧠 المحلل والمراجع يدرسان طلبك…",
-        "err_analyse": "❌ حدث خطأ أثناء التحليل: {e}",
-        "manque": "❓ تنقصني المعلومات التالية:\n{liste}\n\nأرسلها لي من فضلك.",
-        "resume": "📄 {type} لـ {nom} ({email})\n\n{resume}\n\nهل أرسله للتوقيع؟",
-        "ok": "✅ إرسال", "annuler": "❌ إلغاء",
-        "annule": "تم الإلغاء، لم يُرسل أي شيء.",
-        "redaction": "✍️ المحرّر يُنشئ المستند عبر FillAI ويرسله…",
-        "err_envoi": "❌ حدث خطأ أثناء الإرسال: {e}",
-        "fini": "✅ تم! أُرسل المستند إلى {email} للتوقيع.\n\n🔗 رابط التوقيع:\n{url}",
-        "fini_brut": "✅ تم!\n\n{res}",
+        "etude": "جارٍ دراسة طلبك…",
+        "err_analyse": "حدث خطأ أثناء تحليل الطلب: {e}",
+        "manque": "تنقصني المعلومات التالية:\n{liste}\n\nيُرجى إرسالها لإكمال الطلب.",
+        "resume": "{type} لـ {nom} ({email})\n\n{resume}\n\nهل تريد إرساله للتوقيع؟",
+        "ok": "إرسال للتوقيع", "annuler": "إلغاء",
+        "annule": "تم إلغاء الطلب، ولم يُرسل أي مستند.",
+        "redaction": "جارٍ إعداد المستند وإرساله…",
+        "err_envoi": "حدث خطأ أثناء الإرسال: {e}",
+        "fini": "تم إرسال المستند إلى {email} للتوقيع.\n\nرابط التوقيع:\n{url}",
+        "fini_brut": "تم الإرسال.\n\n{res}",
     },
 }
 
@@ -97,7 +97,7 @@ def autorise(update: Update) -> bool:
 
 async def refuser(update: Update) -> None:
     await update.effective_message.reply_text(
-        "⛔ Accès refusé.\n"
+        "Accès refusé.\n"
         f"Ton identifiant Telegram est : {update.effective_user.id}\n"
         "Ajoute-le dans le fichier .env (ALLOWED_USER_IDS) puis relance l'agent."
     )
@@ -108,8 +108,8 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         await refuser(update)
         return
     await update.message.reply_text(
-        f"👋 Bonjour ! Je suis l'assistant de {ENTREPRISE}.\n"
-        "مرحبًا! أنا المساعد الذكي، اكتب طلبك بالعربية أو بالفرنسية.\n\n"
+        f"Bonjour, je suis l'assistant de {ENTREPRISE}.\n"
+        "مرحبًا، أنا المساعد الذكي. اكتب طلبك بالعربية أو بالفرنسية.\n\n"
         "Exemple : « Fais un contrat de prestation d'un mois pour Ahmed, ahmed@gmail.com, "
         "50 000 MRU, développement d'un site web »\n"
         "مثال: «عقد مقاولة لترميم فيلا في حي النرجس، 85,000 ريال، 60 يومًا، للعميل أحمد، ahmed@gmail.com»"

@@ -123,7 +123,7 @@ Deno.serve(async (req) => {
         buttonLabel: "مراجعة المستند وتوقيعه",
         buttonUrl: signUrl,
         showLinkFallback: true,
-        note: "🔒 هذا الرابط شخصي وآمن، يُرجى عدم مشاركته.",
+        note: "هذا الرابط شخصي وآمن، يُرجى عدم مشاركته.",
       }) : brandedEmail(brand, {
         preheader: `${companyName} vous invite à signer « ${doc.name} » — environ 2 minutes.`,
         title: `Bonjour ${prenom},`,
@@ -139,9 +139,9 @@ Deno.serve(async (req) => {
         buttonLabel: "Consulter et signer",
         buttonUrl: signUrl,
         showLinkFallback: true,
-        note: "🔒 Ce lien est personnel et sécurisé. Merci de ne pas le transférer.",
+        note: "Ce lien est personnel et sécurisé. Merci de ne pas le transférer.",
       });
-      const subject = ar ? `✍️ ${doc.name} — مستند بانتظار توقيعك` : `✍️ ${doc.name} — document à signer`;
+      const subject = ar ? `${doc.name} — مستند بانتظار توقيعك` : `${doc.name} — document à signer`;
 
       const resp = await resendFetch("/emails", {
         from: fromAddress(companyName),

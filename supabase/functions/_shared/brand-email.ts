@@ -104,7 +104,7 @@ export function brandedEmail(brand: Brand, c: EmailContent): { html: string; tex
     ? `<table role="presentation" dir="${dir}" width="100%" cellpadding="0" cellspacing="0" style="background:${soft};border-radius:12px;margin:24px 0;">
         <tr>
           <td width="64" style="padding:18px ${ar ? "18px 18px 0" : "0 18px 18px"};vertical-align:middle;">
-            <div style="width:46px;height:46px;border-radius:12px;background:${primary};color:${btnText};font-size:22px;line-height:46px;text-align:center;">📄</div>
+            <div style="width:46px;height:46px;border-radius:12px;background:${primary};color:${btnText};font-size:12px;font-weight:700;letter-spacing:1px;line-height:46px;text-align:center;font-family:Arial,sans-serif;">PDF</div>
           </td>
           <td style="padding:18px;vertical-align:middle;text-align:${start};">
             <div style="font-size:16px;font-weight:700;color:#0f172a;">${esc(c.docName)}</div>
