@@ -28,7 +28,27 @@ interface SignaturePadProps {
   onAdopt: (dataUrl: string) => void;
   defaultName?: string;
   saveToProfile?: boolean;
+  lang?: "fr" | "ar";
 }
+
+const PAD_TEXTS = {
+  fr: {
+    title: "Adopte ta signature", draw: "Dessiner", type: "Saisir", upload: "Téléverser",
+    thickness: "Épaisseur", undo: "Annuler", clear: "Effacer", yourName: "Ton nom", style: "Style",
+    drop: "Dépose un PNG ou JPG", dropHint: "Un PNG transparent fonctionne le mieux", remove: "Retirer",
+    cancel: "Annuler", adopt: "Adopter la signature", tooBig: "Image trop volumineuse (max 5 Mo)",
+    needDraw: "Dessine ta signature", needName: "Saisis ton nom", needUpload: "Téléverse une image",
+    adopted: "Signature adoptée", previewAlt: "Aperçu de la signature",
+  },
+  ar: {
+    title: "اعتمد توقيعك", draw: "رسم", type: "كتابة", upload: "رفع صورة",
+    thickness: "السُّمك", undo: "تراجع", clear: "مسح", yourName: "اسمك", style: "النمط",
+    drop: "أسقط صورة PNG أو JPG", dropHint: "صورة PNG بخلفية شفافة تعطي أفضل نتيجة", remove: "إزالة",
+    cancel: "إلغاء", adopt: "اعتماد التوقيع", tooBig: "الصورة كبيرة جدًا (5 ميغابايت كحد أقصى)",
+    needDraw: "ارسم توقيعك", needName: "اكتب اسمك", needUpload: "ارفع صورة",
+    adopted: "تم اعتماد التوقيع", previewAlt: "معاينة التوقيع",
+  },
+};
 
 // Inject signature fonts once
 let fontsInjected = false;
@@ -42,8 +62,9 @@ function injectFonts() {
 }
 
 export function SignaturePad({
-  open, onOpenChange, onAdopt, defaultName = "", saveToProfile = true,
+  open, onOpenChange, onAdopt, defaultName = "", saveToProfile = true, lang = "fr",
 }: SignaturePadProps) {
+  const P = PAD_TEXTS[lang] ?? PAD_TEXTS.fr;
   const { user } = useAuth();
   const [tab, setTab] = useState("draw");
   const [saving, setSaving] = useState(false);
@@ -136,7 +157,7 @@ export function SignaturePad({
     ctx.font = `64px ${font.family}`;
     ctx.textBaseline = "middle";
     ctx.textAlign = "center";
-    ctx.fillText(typedName || "Ton nom", 300, 100);
+    ctx.fillText(typedName || P.yourName, 300, 100);
     return canvas.toDataURL("image/png");
   };
 
@@ -144,7 +165,7 @@ export function SignaturePad({
   const onDrop = useCallback((files: File[]) => {
     const f = files[0];
     if (!f) return;
-    if (f.size > 5 * 1024 * 1024) return toast.error("Image trop volumineuse (max 5 Mo)");
+    if (f.size > 5 * 1024 * 1024) return toast.error(P.tooBig);
     const reader = new FileReader();
     reader.onload = () => setUploadedUrl(reader.result as string);
     reader.readAsDataURL(f);
@@ -158,13 +179,13 @@ export function SignaturePad({
   const adopt = async () => {
     let dataUrl: string | null = null;
     if (tab === "draw") {
-      if (!hasDrawing) return toast.error("Dessine ta signature");
+      if (!hasDrawing) return toast.error(P.needDraw);
       dataUrl = canvasRef.current!.toDataURL("image/png");
     } else if (tab === "type") {
-      if (!typedName.trim()) return toast.error("Saisis ton nom");
+      if (!typedName.trim()) return toast.error(P.needName);
       dataUrl = renderTypedSignature();
     } else if (tab === "upload") {
-      if (!uploadedUrl) return toast.error("Téléverse une image");
+      if (!uploadedUrl) return toast.error(P.needUpload);
       dataUrl = uploadedUrl;
     }
     if (!dataUrl) return;
@@ -177,7 +198,7 @@ export function SignaturePad({
       }
       onAdopt(dataUrl);
       onOpenChange(false);
-      toast.success("Signature adoptée");
+      toast.success(P.adopted);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       toast.error(msg);
@@ -188,16 +209,16 @@ export function SignaturePad({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className="max-w-lg" dir={lang === "ar" ? "rtl" : "ltr"}>
         <DialogHeader>
-          <DialogTitle>Adopte ta signature</DialogTitle>
+          <DialogTitle>{P.title}</DialogTitle>
         </DialogHeader>
 
         <Tabs value={tab} onValueChange={setTab}>
           <TabsList className="grid w-full grid-cols-3">
-            <TabsTrigger value="draw"><Pen className="mr-1 h-4 w-4" />Dessiner</TabsTrigger>
-            <TabsTrigger value="type"><Type className="mr-1 h-4 w-4" />Saisir</TabsTrigger>
-            <TabsTrigger value="upload"><Upload className="mr-1 h-4 w-4" />Téléverser</TabsTrigger>
+            <TabsTrigger value="draw"><Pen className="me-1 h-4 w-4" />{P.draw}</TabsTrigger>
+            <TabsTrigger value="type"><Type className="me-1 h-4 w-4" />{P.type}</TabsTrigger>
+            <TabsTrigger value="upload"><Upload className="me-1 h-4 w-4" />{P.upload}</TabsTrigger>
           </TabsList>
 
           <TabsContent value="draw" className="space-y-3">
@@ -212,7 +233,7 @@ export function SignaturePad({
               />
             </div>
             <div className="flex items-center gap-3">
-              <Label className="text-xs">Épaisseur</Label>
+              <Label className="text-xs">{P.thickness}</Label>
               <div className="flex-1 max-w-40">
                 <Slider
                   min={1} max={6} step={0.5}
@@ -220,12 +241,12 @@ export function SignaturePad({
                   onValueChange={(v) => setThickness(v[0])}
                 />
               </div>
-              <div className="ml-auto flex gap-2">
+              <div className="ms-auto flex gap-2">
                 <Button size="sm" variant="ghost" onClick={undoStroke}>
-                  <Undo2 className="mr-1 h-3.5 w-3.5" />Annuler
+                  <Undo2 className="me-1 h-3.5 w-3.5" />{P.undo}
                 </Button>
                 <Button size="sm" variant="ghost" onClick={clearCanvas}>
-                  <Trash2 className="mr-1 h-3.5 w-3.5" />Effacer
+                  <Trash2 className="me-1 h-3.5 w-3.5" />{P.clear}
                 </Button>
               </div>
             </div>
@@ -233,11 +254,11 @@ export function SignaturePad({
 
           <TabsContent value="type" className="space-y-3">
             <div className="space-y-1">
-              <Label>Ton nom</Label>
+              <Label>{P.yourName}</Label>
               <Input value={typedName} onChange={(e) => setTypedName(e.target.value)} />
             </div>
             <div className="space-y-2">
-              <Label className="text-xs">Style</Label>
+              <Label className="text-xs">{P.style}</Label>
               <div className="grid grid-cols-1 gap-2">
                 {SIGNATURE_FONTS.map((f) => (
                   <button
@@ -250,7 +271,7 @@ export function SignaturePad({
                     )}
                   >
                     <span style={{ fontFamily: f.family, fontSize: 28 }}>
-                      {typedName || "Ton nom"}
+                      {typedName || P.yourName}
                     </span>
                     <span className="text-xs text-muted-foreground">{f.label}</span>
                   </button>
@@ -269,28 +290,28 @@ export function SignaturePad({
             >
               <input {...getInputProps()} />
               {uploadedUrl ? (
-                <img src={uploadedUrl} alt="Aperçu de la signature" className="max-h-32 object-contain" />
+                <img src={uploadedUrl} alt={P.previewAlt} className="max-h-32 object-contain" />
               ) : (
                 <>
                   <Upload className="mb-2 h-7 w-7 text-muted-foreground" />
-                  <p className="text-sm font-medium">Dépose un PNG ou JPG</p>
-                  <p className="text-xs text-muted-foreground">Un PNG transparent fonctionne le mieux</p>
+                  <p className="text-sm font-medium">{P.drop}</p>
+                  <p className="text-xs text-muted-foreground">{P.dropHint}</p>
                 </>
               )}
             </div>
             {uploadedUrl && (
               <Button size="sm" variant="ghost" onClick={() => setUploadedUrl(null)}>
-                <Trash2 className="mr-1 h-3.5 w-3.5" />Retirer
+                <Trash2 className="me-1 h-3.5 w-3.5" />{P.remove}
               </Button>
             )}
           </TabsContent>
         </Tabs>
 
         <DialogFooter>
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>Annuler</Button>
+          <Button variant="ghost" onClick={() => onOpenChange(false)}>{P.cancel}</Button>
           <Button onClick={adopt} disabled={saving}>
-            {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-            Adopter la signature
+            {saving ? <Loader2 className="me-2 h-4 w-4 animate-spin" /> : null}
+            {P.adopt}
           </Button>
         </DialogFooter>
       </DialogContent>

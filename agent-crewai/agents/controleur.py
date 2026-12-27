@@ -32,14 +32,17 @@ def tache_controle(controleur: Agent, analyse: Task) -> Task:
             "les remplira lui-même dans le formulaire du document avant de signer.\n"
             "Si la date de début n'est pas donnée, écris « à compter de la date de signature ». "
             "Si les modalités de paiement ne sont pas données, prévois un paiement par virement à la fin de la prestation.\n\n"
+            "LANGUE : si la demande du directeur est en arabe, écris « prompt », « resume » et « manquant » "
+            "en arabe (arabe standard moderne) ; sinon en français. Garde la devise indiquée "
+            "(riyal saoudien = ريال سعودي) ; s'il n'y en a pas, utilise le MRU.\n\n"
             "Réponds UNIQUEMENT avec un objet JSON contenant les clés suivantes :\n"
             '- "template_type" : "contract", "nda", "quote" ou "invoice"\n'
             '- "signer_name" : nom du destinataire\n'
             '- "signer_email" : e-mail du destinataire\n'
-            f'- "prompt" : description complète du document à rédiger, en français, au nom de {ENTREPRISE}, '
-            "avec toutes les informations connues (durée, montant en MRU, objet, dates). Termine par : "
-            "« Le destinataire doit compléter lui-même les champs : nom complet, date de naissance, adresse, "
-            "téléphone, fonction. »\n"
+            f'- "prompt" : description complète du document à rédiger, dans la langue de la demande, au nom de {ENTREPRISE}, '
+            "avec toutes les informations connues (durée, montant et devise, objet, dates). Termine par : "
+            "« Le destinataire doit compléter lui-même ses informations personnelles. » "
+            "(en arabe : « يكمل الطرف الثاني بياناته الشخصية بنفسه قبل التوقيع. »)\n"
             '- "resume" : résumé de 2 à 4 lignes pour le directeur\n'
             '- "manquant" : liste des informations OBLIGATOIRES manquantes (liste vide si tout est bon)'
         ),

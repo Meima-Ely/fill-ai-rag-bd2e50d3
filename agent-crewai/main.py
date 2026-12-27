@@ -9,6 +9,7 @@ Lancement : python main.py   (les réflexions des agents s'affichent dans le ter
 """
 import asyncio
 import logging
+import re
 
 from crewai import Crew, Process
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
@@ -30,7 +31,45 @@ from config import ALLOWED_USER_IDS, ENTREPRISE, TELEGRAM_BOT_TOKEN
 logging.basicConfig(format="%(asctime)s %(levelname)s %(message)s", level=logging.INFO)
 logging.getLogger("httpx").setLevel(logging.WARNING)
 
-TYPES = {"contract": "Contrat", "nda": "Accord de confidentialité", "quote": "Devis", "invoice": "Facture"}
+TYPES = {
+    "fr": {"contract": "Contrat", "nda": "Accord de confidentialité", "quote": "Devis", "invoice": "Facture"},
+    "ar": {"contract": "عقد", "nda": "اتفاقية عدم إفصاح", "quote": "عرض سعر", "invoice": "فاتورة"},
+}
+
+# Textes du bot en français et en arabe (la langue suit celle du message du directeur)
+TXT = {
+    "fr": {
+        "etude": "🧠 L'Analyste et le Contrôleur étudient ta demande…",
+        "err_analyse": "❌ Erreur pendant l'analyse : {e}",
+        "manque": "❓ Il me manque :\n{liste}\n\nEnvoie-moi ces informations.",
+        "resume": "📄 {type} pour {nom} ({email})\n\n{resume}\n\nJe l'envoie pour signature ?",
+        "ok": "✅ Envoyer", "annuler": "❌ Annuler",
+        "annule": "Annulé. Rien n'a été envoyé.",
+        "redaction": "✍️ Le Rédacteur génère le document avec FillAI et l'envoie…",
+        "err_envoi": "❌ Erreur pendant l'envoi : {e}",
+        "fini": "✅ Terminé ! Le document a été envoyé à {email} pour signature.\n\n🔗 Lien de signature :\n{url}",
+        "fini_brut": "✅ Terminé !\n\n{res}",
+    },
+    "ar": {
+        "etude": "🧠 المحلل والمراجع يدرسان طلبك…",
+        "err_analyse": "❌ حدث خطأ أثناء التحليل: {e}",
+        "manque": "❓ تنقصني المعلومات التالية:\n{liste}\n\nأرسلها لي من فضلك.",
+        "resume": "📄 {type} لـ {nom} ({email})\n\n{resume}\n\nهل أرسله للتوقيع؟",
+        "ok": "✅ إرسال", "annuler": "❌ إلغاء",
+        "annule": "تم الإلغاء، لم يُرسل أي شيء.",
+        "redaction": "✍️ المحرّر يُنشئ المستند عبر FillAI ويرسله…",
+        "err_envoi": "❌ حدث خطأ أثناء الإرسال: {e}",
+        "fini": "✅ تم! أُرسل المستند إلى {email} للتوقيع.\n\n🔗 رابط التوقيع:\n{url}",
+        "fini_brut": "✅ تم!\n\n{res}",
+    },
+}
+
+ARABE = re.compile(r"[\u0600-\u06FF]")
+LIEN_SIGNATURE = re.compile(r"https?://[^\s)\]>\"']+/sign/[A-Za-z0-9]+")
+
+
+def langue_de(texte: str) -> str:
+    return "ar" if ARABE.search(texte or "") else "fr"
 
 
 def analyser_demande(message: str) -> dict:
@@ -69,9 +108,11 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         await refuser(update)
         return
     await update.message.reply_text(
-        f"👋 Bonjour ! Je suis l'assistant de {ENTREPRISE}.\n\n"
+        f"👋 Bonjour ! Je suis l'assistant de {ENTREPRISE}.\n"
+        "مرحبًا! أنا المساعد الذكي، اكتب طلبك بالعربية أو بالفرنسية.\n\n"
         "Exemple : « Fais un contrat de prestation d'un mois pour Ahmed, ahmed@gmail.com, "
-        "50 000 MRU, développement d'un site web »"
+        "50 000 MRU, développement d'un site web »\n"
+        "مثال: «عقد مقاولة لترميم فيلا في حي النرجس، 85,000 ريال، 60 يومًا، للعميل أحمد، ahmed@gmail.com»"
     )
 
 
@@ -83,31 +124,33 @@ async def message_recu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     brouillon = context.user_data.pop("brouillon", None)
     if brouillon:
         texte = f"{brouillon}\nComplément : {texte}"
+    lang = langue_de(texte)
+    t = TXT[lang]
 
-    await update.message.reply_text("🧠 L'Analyste et le Contrôleur étudient ta demande…")
+    await update.message.reply_text(t["etude"])
     await context.bot.send_chat_action(update.effective_chat.id, ChatAction.TYPING)
     try:
         d = await asyncio.to_thread(analyser_demande, texte)
     except Exception as e:  # noqa: BLE001
         logging.exception("Analyse impossible")
-        await update.message.reply_text(f"❌ Erreur pendant l'analyse : {e}")
+        await update.message.reply_text(t["err_analyse"].format(e=e))
         return
 
     if d.get("manquant"):
         context.user_data["brouillon"] = texte
         manque = "\n".join(f"• {m}" for m in d["manquant"])
-        await update.message.reply_text(f"❓ Il me manque :\n{manque}\n\nEnvoie-moi ces informations.")
+        await update.message.reply_text(t["manque"].format(liste=manque))
         return
 
+    d["langue"] = lang
     context.user_data["en_attente"] = d
-    type_doc = TYPES.get(d.get("template_type"), d.get("template_type"))
+    type_doc = TYPES[lang].get(d.get("template_type"), d.get("template_type"))
     boutons = InlineKeyboardMarkup(
-        [[InlineKeyboardButton("✅ Envoyer", callback_data="ok"),
-          InlineKeyboardButton("❌ Annuler", callback_data="annuler")]]
+        [[InlineKeyboardButton(t["ok"], callback_data="ok"),
+          InlineKeyboardButton(t["annuler"], callback_data="annuler")]]
     )
     await update.message.reply_text(
-        f"📄 {type_doc} pour {d['signer_name']} ({d['signer_email']})\n\n{d.get('resume', '')}\n\n"
-        "Je l'envoie pour signature ?",
+        t["resume"].format(type=type_doc, nom=d["signer_name"], email=d["signer_email"], resume=d.get("resume", "")),
         reply_markup=boutons,
     )
 
@@ -119,18 +162,24 @@ async def bouton(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         await refuser(update)
         return
     d = context.user_data.pop("en_attente", None)
+    t = TXT[(d or {}).get("langue", "fr")]
     if query.data != "ok" or not d:
-        await query.edit_message_text("Annulé. Rien n'a été envoyé.")
+        await query.edit_message_text(t["annule"])
         return
 
-    await query.edit_message_text("✍️ Le Rédacteur génère le document avec FillAI et l'envoie…")
+    await query.edit_message_text(t["redaction"])
     try:
         resultat = await asyncio.to_thread(rediger_et_envoyer, d)
     except Exception as e:  # noqa: BLE001
         logging.exception("Envoi impossible")
-        await query.message.reply_text(f"❌ Erreur pendant l'envoi : {e}")
+        await query.message.reply_text(t["err_envoi"].format(e=e))
         return
-    await query.message.reply_text(f"✅ Terminé !\n\n{resultat[:3500]}")
+    lien = LIEN_SIGNATURE.search(resultat or "")
+    if lien:
+        # Le lien peut aussi être transféré au client par WhatsApp
+        await query.message.reply_text(t["fini"].format(email=d["signer_email"], url=lien.group(0)))
+    else:
+        await query.message.reply_text(t["fini_brut"].format(res=(resultat or "")[:3500]))
 
 
 def main() -> None:

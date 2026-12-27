@@ -1,6 +1,7 @@
 import { appUrl, emailConfigured, fromAddress, resendFetch } from "../_shared/email.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { brandedEmail, capitalize, companyOf, esc, loadBrand } from "../_shared/brand-email.ts";
+import { hasArabic } from "../_shared/arabic.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -105,7 +106,25 @@ Deno.serve(async (req) => {
       const brand = await loadBrand(supabase, user.id);
       const companyName = companyOf(brand);
       const prenom = capitalize(signer_name) || "Madame, Monsieur";
-      const { html, text } = brandedEmail(brand, {
+      const ar = hasArabic(doc.name) || hasArabic(message);
+      const { html, text } = ar ? brandedEmail(brand, {
+        lang: "ar",
+        preheader: `${companyName} تدعوك لتوقيع «${doc.name}» — دقيقتان تقريبًا.`,
+        title: `مرحبًا ${capitalize(signer_name) || ""}،`.replace(/ ،$/, "،"),
+        intro: `أرسلت لك <strong>${esc(companyName)}</strong> مستندًا للتوقيع الإلكتروني. تتم العملية كاملة عبر الإنترنت، من الكمبيوتر أو الجوال.`,
+        docName: doc.name,
+        docSubtitle: `مرسل من ${companyName} · دقيقتان تقريبًا`,
+        message: message ?? null,
+        steps: [
+          "اقرأ المستند",
+          "أكمل بياناتك الشخصية",
+          "ارسم توقيعك — يُضاف ختم المؤسسة تلقائيًا",
+        ],
+        buttonLabel: "مراجعة المستند وتوقيعه",
+        buttonUrl: signUrl,
+        showLinkFallback: true,
+        note: "🔒 هذا الرابط شخصي وآمن، يُرجى عدم مشاركته.",
+      }) : brandedEmail(brand, {
         preheader: `${companyName} vous invite à signer « ${doc.name} » — environ 2 minutes.`,
         title: `Bonjour ${prenom},`,
         intro: `<strong>${esc(companyName)}</strong> vous a envoyé un document à signer électroniquement. Tout se fait en ligne, depuis votre ordinateur ou votre téléphone.`,
@@ -122,7 +141,7 @@ Deno.serve(async (req) => {
         showLinkFallback: true,
         note: "🔒 Ce lien est personnel et sécurisé. Merci de ne pas le transférer.",
       });
-      const subject = `✍️ ${doc.name} — document à signer`;
+      const subject = ar ? `✍️ ${doc.name} — مستند بانتظار توقيعك` : `✍️ ${doc.name} — document à signer`;
 
       const resp = await resendFetch("/emails", {
         from: fromAddress(companyName),

@@ -20,7 +20,14 @@ def creer_redacteur(outils) -> Agent:
     )
 
 
+MESSAGES = {
+    "fr": "Merci de compléter vos informations et de signer ce document. Pour toute question, n'hésitez pas à nous contacter.",
+    "ar": "يُرجى إكمال بياناتك وتوقيع المستند. لأي استفسار لا تتردد في التواصل معنا.",
+}
+
+
 def tache_redaction(redacteur: Agent, d: dict) -> Task:
+    message = MESSAGES.get(d.get("langue", "fr"), MESSAGES["fr"])
     return Task(
         description=(
             "Appelle l'outil create_and_send_contract une seule fois avec exactement ces valeurs :\n"
@@ -28,7 +35,7 @@ def tache_redaction(redacteur: Agent, d: dict) -> Task:
             f"- prompt : {d['prompt']}\n"
             f"- signer_name : {d['signer_name']}\n"
             f"- signer_email : {d['signer_email']}\n"
-            "- message : Merci de compléter vos informations et de signer ce document. Pour toute question, n'hésitez pas à nous contacter.\n"
+            f"- message : {message}\n"
             "Ensuite, donne le titre du document et le lien de signature (sign_url) renvoyés par l'outil."
         ),
         expected_output="Le titre du document et le lien de signature.",

@@ -76,9 +76,19 @@ export type EmailContent = {
   buttonUrl?: string | null;
   showLinkFallback?: boolean;
   note?: string;               // petite note (sécurité, validité…)
+  lang?: "fr" | "ar";          // "ar" = e-mail en arabe, de droite à gauche
 };
 
 export function brandedEmail(brand: Brand, c: EmailContent): { html: string; text: string } {
+  const ar = c.lang === "ar";
+  const dir = ar ? "rtl" : "ltr";
+  const start = ar ? "right" : "left";
+  const T = ar
+    ? { messageOf: "رسالة من", fallback: "الزر لا يعمل؟ انسخ هذا الرابط:", powered: "توقيع إلكتروني آمن · FillAI", doc: "المستند", link: "الرابط" }
+    : { messageOf: "Message de", fallback: "Le bouton ne fonctionne pas ? Copiez ce lien :", powered: "Signature électronique sécurisée · FillAI", doc: "Document", link: "Lien" };
+  const fontFamily = ar
+    ? "Tahoma,'Segoe UI','Geeza Pro','Noto Naskh Arabic',Arial,sans-serif"
+    : "'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
   const primary = hex(brand.primary_color);
   const soft = tint(primary, 0.9);
   const btnText = onColor(primary);
@@ -91,12 +101,12 @@ export function brandedEmail(brand: Brand, c: EmailContent): { html: string; tex
     : `<div style="font-size:24px;font-weight:800;color:${primary};letter-spacing:-0.3px;">${company}</div>`;
 
   const docCard = c.docName
-    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${soft};border-radius:12px;margin:24px 0;">
+    ? `<table role="presentation" dir="${dir}" width="100%" cellpadding="0" cellspacing="0" style="background:${soft};border-radius:12px;margin:24px 0;">
         <tr>
-          <td width="64" style="padding:18px 0 18px 18px;vertical-align:middle;">
+          <td width="64" style="padding:18px ${ar ? "18px 18px 0" : "0 18px 18px"};vertical-align:middle;">
             <div style="width:46px;height:46px;border-radius:12px;background:${primary};color:${btnText};font-size:22px;line-height:46px;text-align:center;">📄</div>
           </td>
-          <td style="padding:18px;vertical-align:middle;">
+          <td style="padding:18px;vertical-align:middle;text-align:${start};">
             <div style="font-size:16px;font-weight:700;color:#0f172a;">${esc(c.docName)}</div>
             ${c.docSubtitle ? `<div style="font-size:13px;color:#64748b;margin-top:3px;">${esc(c.docSubtitle)}</div>` : ""}
           </td>
@@ -106,21 +116,21 @@ export function brandedEmail(brand: Brand, c: EmailContent): { html: string; tex
 
   const message = c.message?.trim()
     ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 24px;">
-        <tr><td style="border-left:4px solid ${primary};background:#f8fafc;border-radius:0 8px 8px 0;padding:14px 16px;">
-          <div style="font-size:12px;font-weight:700;color:${primary};text-transform:uppercase;letter-spacing:0.6px;margin-bottom:6px;">Message de ${company}</div>
+        <tr><td style="border-${start}:4px solid ${primary};background:#f8fafc;border-radius:${ar ? "8px 0 0 8px" : "0 8px 8px 0"};padding:14px 16px;text-align:${start};">
+          <div style="font-size:12px;font-weight:700;color:${primary};${ar ? "" : "text-transform:uppercase;letter-spacing:0.6px;"}margin-bottom:6px;">${T.messageOf} ${company}</div>
           <div style="font-size:14px;line-height:1.6;color:#334155;white-space:pre-line;">${esc(c.message.trim())}</div>
         </td></tr>
       </table>`
     : "";
 
   const steps = c.steps?.length
-    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 26px;">
+    ? `<table role="presentation" dir="${dir}" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 26px;">
         ${c.steps.map((s, i) => `
         <tr>
           <td width="40" style="padding:6px 0;vertical-align:middle;">
             <div style="width:28px;height:28px;border-radius:50%;background:${soft};color:${primary};font-weight:700;font-size:13px;line-height:28px;text-align:center;">${i + 1}</div>
           </td>
-          <td style="padding:6px 0;font-size:14px;color:#334155;vertical-align:middle;">${esc(s)}</td>
+          <td style="padding:6px 0;font-size:14px;color:#334155;vertical-align:middle;text-align:${start};">${esc(s)}</td>
         </tr>`).join("")}
       </table>`
     : "";
@@ -135,7 +145,7 @@ export function brandedEmail(brand: Brand, c: EmailContent): { html: string; tex
 
   const fallback = c.buttonUrl && c.showLinkFallback
     ? `<p style="font-size:12px;color:#94a3b8;text-align:center;margin:14px 0 0;line-height:1.5;">
-        Le bouton ne fonctionne pas ? Copiez ce lien :<br />
+        ${T.fallback}<br />
         <a href="${esc(c.buttonUrl)}" style="color:${primary};word-break:break-all;">${esc(c.buttonUrl)}</a>
       </p>`
     : "";
@@ -146,22 +156,22 @@ export function brandedEmail(brand: Brand, c: EmailContent): { html: string; tex
 
   const contact = [
     brand.address ? esc(brand.address) : "",
-    [brand.phone ? esc(brand.phone) : "", site ? `<a href="${esc(site)}" style="color:#64748b;text-decoration:none;">${esc(brand.website)}</a>` : ""]
+    [brand.phone ? `<span dir="ltr">${esc(brand.phone)}</span>` : "", site ? `<a href="${esc(site)}" dir="ltr" style="color:#64748b;text-decoration:none;">${esc(brand.website)}</a>` : ""]
       .filter(Boolean).join(" &nbsp;·&nbsp; "),
   ].filter(Boolean).map((l) => `<div style="margin-top:3px;">${l}</div>`).join("");
 
   const html = `<!DOCTYPE html>
-<html lang="fr"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><title>${esc(c.title)}</title></head>
-<body style="margin:0;padding:0;background:#eef2f6;">
+<html lang="${ar ? "ar" : "fr"}" dir="${dir}"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><title>${esc(c.title)}</title></head>
+<body dir="${dir}" style="margin:0;padding:0;background:#eef2f6;">
   <div style="display:none;max-height:0;overflow:hidden;opacity:0;">${esc(c.preheader)}</div>
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef2f6;padding:32px 12px;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+  <table role="presentation" dir="${dir}" width="100%" cellpadding="0" cellspacing="0" style="background:#eef2f6;padding:32px 12px;font-family:${fontFamily};">
     <tr><td align="center">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 6px 24px rgba(15,23,42,0.08);">
         <tr><td style="height:6px;background:${primary};line-height:6px;font-size:0;">&nbsp;</td></tr>
         <tr><td style="padding:30px 32px 22px;text-align:center;border-bottom:1px solid #eef2f6;">${header}</td></tr>
-        <tr><td style="padding:32px 36px 34px;">
-          <h1 style="margin:0 0 12px;font-size:23px;line-height:1.3;color:#0f172a;">${esc(c.title)}</h1>
-          <div style="font-size:15px;line-height:1.65;color:#475569;">${c.intro}</div>
+        <tr><td style="padding:32px 36px 34px;text-align:${start};">
+          <h1 style="margin:0 0 12px;font-size:23px;line-height:1.4;color:#0f172a;">${esc(c.title)}</h1>
+          <div style="font-size:15px;line-height:1.8;color:#475569;">${c.intro}</div>
           ${docCard}
           ${message}
           ${steps}
@@ -175,7 +185,7 @@ export function brandedEmail(brand: Brand, c: EmailContent): { html: string; tex
           ${brand.legal_mentions ? `<div style="margin-top:10px;font-size:11px;color:#94a3b8;">${esc(brand.legal_mentions)}</div>` : ""}
         </td></tr>
       </table>
-      <div style="font-size:11px;color:#94a3b8;margin-top:16px;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">Signature électronique sécurisée · FillAI</div>
+      <div style="font-size:11px;color:#94a3b8;margin-top:16px;font-family:${fontFamily};">${T.powered}</div>
     </td></tr>
   </table>
 </body></html>`;
@@ -185,10 +195,10 @@ export function brandedEmail(brand: Brand, c: EmailContent): { html: string; tex
     c.title,
     "",
     strip(c.intro),
-    c.docName ? `\nDocument : ${c.docName}` : "",
-    c.message?.trim() ? `\nMessage de ${companyOf(brand)} :\n${c.message.trim()}` : "",
+    c.docName ? `\n${T.doc} : ${c.docName}` : "",
+    c.message?.trim() ? `\n${T.messageOf} ${companyOf(brand)} :\n${c.message.trim()}` : "",
     c.steps?.length ? "\n" + c.steps.map((s, i) => `${i + 1}. ${s}`).join("\n") : "",
-    c.buttonUrl ? `\n${c.buttonLabel ?? "Lien"} : ${c.buttonUrl}` : "",
+    c.buttonUrl ? `\n${c.buttonLabel ?? T.link} : ${c.buttonUrl}` : "",
     c.note ? `\n${c.note}` : "",
     `\n— ${companyOf(brand)}`,
     [brand.address, brand.phone, brand.website].filter(Boolean).join(" · "),

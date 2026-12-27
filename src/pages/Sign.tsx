@@ -25,6 +25,49 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
+const AR_RE = /[\u0600-\u06FF]/;
+
+const TEXTS = {
+  fr: {
+    statusSigned: "Signé", statusExpired: "Expiré", statusPending: "En attente",
+    stepFill: "Remplir", stepSign: "Signer",
+    header: "Signature de document", secure: "Connexion sécurisée",
+    docToSign: "Document à signer", open: "Ouvrir", noPreview: "Aperçu du document indisponible",
+    signer: "Signataire", message: "Message",
+    signedTitle: "Document signé", signedThanks: "Merci, votre signature a bien été enregistrée.",
+    yourSigAlt: "Votre signature", download: "Télécharger le document signé",
+    expiredTitle: "Demande expirée", expiredText: "Cette demande de signature n'est plus valable.",
+    fillNote: "✍️ Votre signature sera ajoutée à l'étape suivante. Le cachet de l'entreprise est apposé automatiquement.",
+    progress: "Progression",
+    filled: (n: number, t: number) => `${n} / ${t} rempli${t > 1 ? "s" : ""}`,
+    continue: "Continuer vers la signature",
+    missing: (n: number) => `${n} champ${n > 1 ? "s" : ""} obligatoire${n > 1 ? "s" : ""} restant${n > 1 ? "s" : ""}`,
+    back: "Retour aux champs", yourSignature: "Votre signature", noSig: "Aucune signature pour le moment",
+    savedUsed: "Signature enregistrée utilisée", editSig: "Modifier la signature", addSig: "Ajouter une signature",
+    send: "Envoyer la signature", legal: "En signant, vous confirmez avoir lu et accepté ce document.",
+    sent: "Signature envoyée",
+  },
+  ar: {
+    statusSigned: "موقّع", statusExpired: "منتهي", statusPending: "بانتظار التوقيع",
+    stepFill: "البيانات", stepSign: "التوقيع",
+    header: "توقيع مستند", secure: "اتصال آمن",
+    docToSign: "مستند للتوقيع", open: "فتح", noPreview: "معاينة المستند غير متاحة",
+    signer: "الموقّع", message: "الرسالة",
+    signedTitle: "تم توقيع المستند", signedThanks: "شكرًا، تم تسجيل توقيعك بنجاح.",
+    yourSigAlt: "توقيعك", download: "تحميل المستند الموقّع",
+    expiredTitle: "انتهت صلاحية الطلب", expiredText: "طلب التوقيع هذا لم يعد صالحًا.",
+    fillNote: "✍️ ستضيف توقيعك في الخطوة التالية، ويُضاف ختم المؤسسة تلقائيًا.",
+    progress: "التقدّم",
+    filled: (n: number, t: number) => `${n} من ${t}`,
+    continue: "المتابعة إلى التوقيع",
+    missing: (n: number) => `حقول إلزامية متبقية: ${n}`,
+    back: "العودة إلى البيانات", yourSignature: "توقيعك", noSig: "لا يوجد توقيع بعد",
+    savedUsed: "تم استخدام توقيعك المحفوظ", editSig: "تعديل التوقيع", addSig: "إضافة توقيع",
+    send: "إرسال التوقيع", legal: "بالتوقيع، تؤكد أنك قرأت هذا المستند ووافقت عليه.",
+    sent: "تم إرسال التوقيع",
+  },
+};
+
 interface SigField {
   id: string;
   field_name: string;
@@ -114,6 +157,8 @@ export default function Sign() {
   const fields = (data?.fields ?? []).filter(
     (f) => (f.field_type || "").toLowerCase() !== "signature",
   );
+  const isAr = AR_RE.test(data?.document?.name ?? "") || fields.some((f) => AR_RE.test(f.field_name ?? ""));
+  const T = isAr ? TEXTS.ar : TEXTS.fr;
   const filledCount = useMemo(
     () => fields.filter((f) => (fieldValues[f.id] ?? "").trim()).length,
     [fields, fieldValues],
@@ -132,7 +177,7 @@ export default function Sign() {
       });
       if (error) throw error;
       if (resp?.signed_pdf_url) setSignedPdfUrl(resp.signed_pdf_url);
-      toast.success("Signature envoyée");
+      toast.success(T.sent);
       setData((d) => (d ? { ...d, request: { ...d.request, status: "signed" } } : d));
     } catch (e) {
       toast.error(e instanceof Error ? e.message : String(e));
@@ -238,10 +283,10 @@ export default function Sign() {
 
   const StatusPill = () => {
     const cfg = isSigned
-      ? { label: "Signé", dot: "bg-green-500", wrap: "bg-green-500/10 text-green-600 border-green-500/20" }
+      ? { label: T.statusSigned, dot: "bg-green-500", wrap: "bg-green-500/10 text-green-600 border-green-500/20" }
       : isExpired
-        ? { label: "Expiré", dot: "bg-destructive", wrap: "bg-destructive/10 text-destructive border-destructive/20" }
-        : { label: "En attente", dot: "bg-amber-500", wrap: "bg-amber-500/10 text-amber-600 border-amber-500/20" };
+        ? { label: T.statusExpired, dot: "bg-destructive", wrap: "bg-destructive/10 text-destructive border-destructive/20" }
+        : { label: T.statusPending, dot: "bg-amber-500", wrap: "bg-amber-500/10 text-amber-600 border-amber-500/20" };
     return (
       <span
         className={cn(
@@ -258,8 +303,8 @@ export default function Sign() {
   const Stepper = () => {
     if (!hasFields || isSigned || isExpired) return null;
     const steps = [
-      { key: "fill", label: "Remplir" },
-      { key: "sign", label: "Signer" },
+      { key: "fill", label: T.stepFill },
+      { key: "sign", label: T.stepSign },
     ] as const;
     return (
       <div className="flex items-center justify-center gap-2 px-2">
@@ -304,7 +349,7 @@ export default function Sign() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-background to-muted/30">
+    <div dir={isAr ? "rtl" : "ltr"} lang={isAr ? "ar" : "fr"} className="min-h-screen bg-gradient-to-b from-background to-muted/30">
       <header className="sticky top-0 z-10 border-b border-border/60 bg-background/80 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4">
           <div className="flex items-center gap-3">
@@ -312,12 +357,12 @@ export default function Sign() {
               FillAI
             </div>
             <div className="h-4 w-px bg-border" />
-            <span className="text-sm text-muted-foreground">Signature de document</span>
+            <span className="text-sm text-muted-foreground">{T.header}</span>
           </div>
           <div className="flex items-center gap-3">
             <span className="hidden items-center gap-1.5 text-xs text-muted-foreground sm:inline-flex">
               <ShieldCheck className="h-3.5 w-3.5" />
-              Connexion sécurisée
+              {T.secure}
             </span>
             <StatusPill />
           </div>
@@ -335,7 +380,7 @@ export default function Sign() {
               <div className="min-w-0">
                 <p className="truncate text-sm font-medium">{doc.name}</p>
                 <p className="text-[11px] uppercase tracking-wider text-muted-foreground">
-                  {fileExt} · Document à signer
+                  {fileExt} · {T.docToSign}
                 </p>
               </div>
             </div>
@@ -346,7 +391,7 @@ export default function Sign() {
                 rel="noopener noreferrer"
                 className="inline-flex shrink-0 items-center gap-1 rounded-md border border-border/60 bg-background px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
               >
-                Ouvrir
+                {T.open}
                 <ExternalLink className="h-3 w-3" />
               </a>
             )}
@@ -365,7 +410,7 @@ export default function Sign() {
                   <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-muted/40">
                     <FileText className="h-7 w-7 text-muted-foreground" />
                   </div>
-                  <p className="text-sm text-muted-foreground">Aperçu du document indisponible</p>
+                  <p className="text-sm text-muted-foreground">{T.noPreview}</p>
                 </div>
               </div>
             )}
@@ -382,7 +427,7 @@ export default function Sign() {
               <div className="space-y-3">
                 <div className="space-y-0.5">
                   <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-                    Signataire
+                    {T.signer}
                   </p>
                   <p className="text-sm font-medium">{request.signer_name}</p>
                   <p className="text-xs text-muted-foreground">{request.signer_email}</p>
@@ -392,7 +437,7 @@ export default function Sign() {
                     <div className="h-px bg-border/60" />
                     <div className="space-y-0.5">
                       <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-                        Message
+                        {T.message}
                       </p>
                       <p className="text-sm italic text-foreground/80">"{request.message}"</p>
                     </div>
@@ -408,15 +453,15 @@ export default function Sign() {
                     <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-green-500/15">
                       <CheckCircle2 className="h-7 w-7 text-green-600" />
                     </div>
-                    <p className="text-base font-semibold">Document signé</p>
+                    <p className="text-base font-semibold">{T.signedTitle}</p>
                     <p className="mt-1 text-xs text-muted-foreground">
-                      Merci, votre signature a bien été enregistrée.
+                      {T.signedThanks}
                     </p>
                     {signatureUrl && (
                       <div className="mt-4 rounded-lg border border-border/60 bg-background p-3">
                         <img
                           src={signatureUrl}
-                          alt="Votre signature"
+                          alt={T.yourSigAlt}
                           className="mx-auto max-h-20"
                         />
                       </div>
@@ -425,8 +470,8 @@ export default function Sign() {
                   {signedPdfUrl && (
                     <Button asChild size="lg" className="h-12 w-full text-base font-semibold shadow-md transition-shadow hover:shadow-lg">
                       <a href={signedPdfUrl} target="_blank" rel="noopener noreferrer" download>
-                        <Download className="mr-2 h-4 w-4" />
-                        Télécharger le document signé
+                        <Download className="me-2 h-4 w-4" />
+                        {T.download}
                       </a>
                     </Button>
                   )}
@@ -436,25 +481,25 @@ export default function Sign() {
                   <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-destructive/15">
                     <AlertCircle className="h-7 w-7 text-destructive" />
                   </div>
-                  <p className="text-base font-semibold">Demande expirée</p>
+                  <p className="text-base font-semibold">{T.expiredTitle}</p>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    Cette demande de signature n'est plus valable.
+                    {T.expiredText}
                   </p>
                 </div>
               ) : step === "fill" ? (
                 <>
-                  <div className="space-y-2.5 max-h-[440px] overflow-y-auto pr-1">
+                  <div className="space-y-2.5 max-h-[440px] overflow-y-auto pe-1">
                     {fields.map((f) => (
                       <div key={f.id}>{renderFieldInput(f)}</div>
                     ))}
                     <p className="px-1 text-xs text-muted-foreground">
-                      ✍️ Votre signature sera ajoutée à l'étape suivante. Le cachet de l'entreprise est apposé automatiquement.
+                      {T.fillNote}
                     </p>
                   </div>
                   <div className="flex items-center justify-between rounded-lg bg-muted/40 px-3 py-2 text-xs">
-                    <span className="text-muted-foreground">Progression</span>
+                    <span className="text-muted-foreground">{T.progress}</span>
                     <span className="font-medium">
-                      {filledCount} / {fields.length} rempli{fields.length > 1 ? "s" : ""}
+                      {T.filled(filledCount, fields.length)}
                     </span>
                   </div>
                   <Button
@@ -463,14 +508,12 @@ export default function Sign() {
                     onClick={() => setStep("sign")}
                     disabled={missingRequired.length > 0}
                   >
-                    Continuer vers la signature
-                    <ArrowRight className="ml-2 h-4 w-4" />
+                    {T.continue}
+                    <ArrowRight className="ms-2 h-4 w-4 rtl:rotate-180" />
                   </Button>
                   {missingRequired.length > 0 && (
                     <p className="text-center text-xs text-muted-foreground">
-                      {missingRequired.length} champ{missingRequired.length > 1 ? "s" : ""} obligatoire
-                      {missingRequired.length > 1 ? "s" : ""} restant
-                      {missingRequired.length > 1 ? "s" : ""}
+                      {T.missing(missingRequired.length)}
                     </p>
                   )}
                 </>
@@ -481,34 +524,34 @@ export default function Sign() {
                       variant="ghost"
                       size="sm"
                       onClick={() => setStep("fill")}
-                      className="-ml-2 w-fit text-muted-foreground hover:text-foreground"
+                      className="-ms-2 w-fit text-muted-foreground hover:text-foreground"
                     >
-                      <ArrowLeft className="mr-1 h-4 w-4" />
-                      Retour aux champs
+                      <ArrowLeft className="me-1 h-4 w-4 rtl:rotate-180" />
+                      {T.back}
                     </Button>
                   )}
                   <div>
                     <p className="mb-2 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-                      Votre signature
+                      {T.yourSignature}
                     </p>
                     <div className="flex min-h-[120px] items-center justify-center rounded-xl border border-dashed border-border bg-muted/20 p-4">
                       {signatureUrl ? (
                         <img src={signatureUrl} alt="Aperçu de la signature" className="max-h-24" />
                       ) : (
                         <p className="text-center text-xs text-muted-foreground">
-                          Aucune signature pour le moment
+                          {T.noSig}
                         </p>
                       )}
                     </div>
                     {hasSavedSignature && signatureUrl && (
                       <p className="mt-2 text-center text-[11px] text-muted-foreground">
-                        Signature enregistrée utilisée
+                        {T.savedUsed}
                       </p>
                     )}
                   </div>
                   <Button variant="outline" className="w-full" onClick={() => setPadOpen(true)}>
-                    <Pen className="mr-2 h-4 w-4" />
-                    {signatureUrl ? "Modifier la signature" : "Ajouter une signature"}
+                    <Pen className="me-2 h-4 w-4" />
+                    {signatureUrl ? T.editSig : T.addSig}
                   </Button>
                   <Button
                     size="lg"
@@ -517,14 +560,14 @@ export default function Sign() {
                     disabled={!signatureUrl || submitting}
                   >
                     {submitting ? (
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      <Loader2 className="me-2 h-4 w-4 animate-spin" />
                     ) : (
-                      <Lock className="mr-2 h-4 w-4" />
+                      <Lock className="me-2 h-4 w-4" />
                     )}
-                    Envoyer la signature
+                    {T.send}
                   </Button>
                   <p className="text-center text-[11px] text-muted-foreground">
-                    En signant, vous acceptez la validité juridique de ce document.
+                    {T.legal}
                   </p>
                 </>
               )}
@@ -537,6 +580,7 @@ export default function Sign() {
         open={padOpen}
         onOpenChange={setPadOpen}
         defaultName={request.signer_name}
+        lang={isAr ? "ar" : "fr"}
         saveToProfile={!!authedUserId}
         onAdopt={(url) => {
           setSignatureUrl(url);

@@ -1,5 +1,6 @@
 import { appUrl, emailConfigured, fromAddress, resendFetch } from "../_shared/email.ts";
 import { brandedEmail, capitalize, companyOf, esc, loadBrand } from "../_shared/brand-email.ts";
+import { hasArabic } from "../_shared/arabic.ts";
 // Owner-only — resend signature invitation
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 
@@ -53,7 +54,19 @@ Deno.serve(async (req) => {
       const brand = await loadBrand(supabase, user.id);
       const companyName = companyOf(brand);
       const docName = doc?.name ?? "votre document";
-      const { html, text } = brandedEmail(brand, {
+      const ar = hasArabic(docName);
+      const { html, text } = ar ? brandedEmail(brand, {
+        lang: "ar",
+        preheader: `تذكير: «${docName}» ما زال بانتظار توقيعك.`,
+        title: `مرحبًا ${capitalize(r.signer_name) || ""}،`.replace(/ ،$/, "،"),
+        intro: `تذكير بسيط: ما زالت <strong>${esc(companyName)}</strong> بانتظار توقيعك. لن يستغرق الأمر أكثر من دقيقتين.`,
+        docName,
+        docSubtitle: "بانتظار توقيعك",
+        buttonLabel: "وقّع الآن",
+        buttonUrl: signUrl,
+        showLinkFallback: true,
+        note: "🔒 هذا الرابط شخصي وآمن، يُرجى عدم مشاركته.",
+      }) : brandedEmail(brand, {
         preheader: `Petit rappel : « ${docName} » attend toujours votre signature.`,
         title: `Bonjour ${capitalize(r.signer_name) || "Madame, Monsieur"},`,
         intro: `Petit rappel : <strong>${esc(companyName)}</strong> attend toujours votre signature. Cela ne prend que 2 minutes.`,
@@ -67,7 +80,7 @@ Deno.serve(async (req) => {
       await resendFetch("/emails", {
         from: fromAddress(companyName),
         to: [r.signer_email],
-        subject: `⏰ Rappel : ${docName} — signature en attente`,
+        subject: ar ? `⏰ تذكير: ${docName} — بانتظار توقيعك` : `⏰ Rappel : ${docName} — signature en attente`,
         html,
         text,
       });

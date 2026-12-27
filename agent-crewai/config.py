@@ -6,7 +6,8 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-ENTREPRISE = "Richat Partners"
+# Nom de l'entreprise (modifiable dans .env : ENTREPRISE=...)
+ENTREPRISE = os.environ.get("ENTREPRISE", "Richat Partners")
 
 TELEGRAM_BOT_TOKEN = os.environ["TELEGRAM_BOT_TOKEN"]
 ALLOWED_USER_IDS = {

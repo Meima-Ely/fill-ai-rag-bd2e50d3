@@ -1,5 +1,6 @@
 import { appUrl, emailConfigured, fromAddress, resendFetch } from "../_shared/email.ts";
 import { brandedEmail, capitalize, companyOf, esc, type Brand } from "../_shared/brand-email.ts";
+import { drawRtl, embedArabicFonts, hasArabic, rtlWidth } from "../_shared/arabic.ts";
 // Public endpoint — submit signature (with optional field values)
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { PDFDocument, StandardFonts, rgb, PDFTextField, PDFCheckBox, PDFDropdown, PDFOptionList, PDFRadioGroup, PDFName, PDFArray, PDFRef } from "npm:pdf-lib@1.17.1";
@@ -13,7 +14,19 @@ const corsHeaders = {
 async function sendConfirmation(to: string, name: string, docName: string, signedUrl: string | null, brand: Brand) {
   if (!emailConfigured()) return;
   const companyName = companyOf(brand);
-  const { html, text } = brandedEmail(brand, {
+  const ar = hasArabic(docName);
+  const dateAr = new Date().toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric" });
+  const { html, text } = ar ? brandedEmail(brand, {
+    lang: "ar",
+    preheader: `تم تسجيل توقيعك على «${docName}» بنجاح.`,
+    title: `شكرًا ${capitalize(name)}! ✅`,
+    intro: `تم تسجيل توقيعك على هذا المستند بنجاح، وتم إشعار <strong>${esc(companyName)}</strong>.`,
+    docName,
+    docSubtitle: `تم التوقيع بتاريخ ${dateAr}`,
+    buttonLabel: signedUrl ? "تحميل المستند الموقّع" : undefined,
+    buttonUrl: signedUrl,
+    note: signedUrl ? "رابط التحميل صالح لمدة 7 أيام، احتفظ بنسختك." : "ستصلك نسخة موقّعة قريبًا.",
+  }) : brandedEmail(brand, {
     preheader: `Votre signature sur « ${docName} » est bien enregistrée.`,
     title: `Merci ${capitalize(name)} ! ✅`,
     intro: `Votre signature sur ce document a bien été enregistrée. <strong>${esc(companyName)}</strong> en a été informé.`,
@@ -25,7 +38,7 @@ async function sendConfirmation(to: string, name: string, docName: string, signe
   });
   await resendFetch("/emails", {
     from: fromAddress(companyName),
-    to: [to], subject: `✅ Signature confirmée : ${docName}`, html, text,
+    to: [to], subject: ar ? `✅ تم تأكيد التوقيع: ${docName}` : `✅ Signature confirmée : ${docName}`, html, text,
   });
 }
 
@@ -49,14 +62,41 @@ function todayFr(): string {
   return new Date().toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" });
 }
 
+// Helvetica ne sait pas écrire l'arabe : on le détecte pour utiliser la police arabe à la place
+function canEncode(font: any, text: string): boolean {
+  try { font.encodeText(text); return true; } catch (_) { return false; }
+}
+
+function widgetRects(ff: any, pages: any[]): Array<{ pageIndex: number; rect: { x: number; y: number; width: number; height: number } }> {
+  const out: Array<{ pageIndex: number; rect: { x: number; y: number; width: number; height: number } }> = [];
+  for (const w of ff?.acroField?.getWidgets?.() ?? []) {
+    let rect: any = null;
+    try { rect = w.getRectangle(); } catch (_) { /* ignore */ }
+    if (!rect) continue;
+    let pageIndex = 0;
+    try {
+      const pageRef = w.P();
+      if (pageRef) {
+        const idx = pages.findIndex((p: any) => p.ref === pageRef);
+        if (idx >= 0) pageIndex = idx;
+      }
+    } catch (_) { /* ignore */ }
+    out.push({ pageIndex, rect });
+  }
+  return out;
+}
+
 async function fillFields(
   pdf: PDFDocument,
   fieldDefs: Array<any>,
   fieldValues: Record<string, string>,
   helv: any,
+  ar: { regular: any; bold: any } | null = null,
+  rtlDoc = false,
 ): Promise<number> {
   const pages = pdf.getPages();
   let acroFilled = 0;
+  const overlays: Array<{ pageIndex: number; rect: { x: number; y: number; width: number; height: number }; value: string }> = [];
   let acroNameSet = new Set<string>();
   let formFields: any[] = [];
   let form: any = null;
@@ -98,10 +138,16 @@ async function fillFields(
         const ctor = f.constructor.name;
         // Use instanceof first (reliable), fallback to constructor name
         if (f instanceof PDFTextField || ctor === "PDFTextField" || ctor.includes("Text")) {
-          const tf = form.getTextField(name);
-          tf.setText(value);
-          try { tf.setFontSize(11); } catch (_) {}
-          acroFilled++;
+          if (ar && (rtlDoc || !canEncode(helv, value))) {
+            // Texte arabe (ou document arabe) : dessiné après l'aplatissement avec la police arabe
+            for (const o of widgetRects(f, pages)) overlays.push({ ...o, value });
+            acroFilled++;
+          } else {
+            const tf = form.getTextField(name);
+            tf.setText(value);
+            try { tf.setFontSize(11); } catch (_) {}
+            acroFilled++;
+          }
         } else if (f instanceof PDFCheckBox || ctor === "PDFCheckBox" || ctor.includes("Check")) {
           const cb = form.getCheckBox(name);
           const v = value.toLowerCase();
@@ -134,6 +180,22 @@ async function fillFields(
       }
       try { form.flatten(); console.log("[submit-signature] flattened form"); } catch (e) {
         console.warn("[submit-signature] flatten failed:", (e as Error).message);
+      }
+      if (ar && overlays.length > 0) {
+        const size = 11;
+        for (const o of overlays) {
+          const page = pages[o.pageIndex];
+          if (!page) continue;
+          const { rect } = o;
+          let t = o.value;
+          const maxW = Math.max(10, rect.width - 4);
+          while (t.length > 1 && rtlWidth(t, ar.regular, size) > maxW) t = t.slice(0, -1);
+          const w = rtlWidth(t, ar.regular, size);
+          const yy = rect.y + Math.max(2, (rect.height - size * 0.8) / 2);
+          const xRight = rtlDoc ? rect.x + rect.width - 2 : rect.x + 2 + w;
+          drawRtl(page, t, { xRight, y: yy, size, font: ar.regular, color: rgb(0.15, 0.15, 0.15) });
+        }
+        console.log(`[submit-signature] drew ${overlays.length} values with the Arabic font`);
       }
       return acroFilled;
     }
@@ -210,6 +272,7 @@ async function drawStamp(
   brand: any,
   helv: any,
   helvBold: any,
+  ar: { regular: any; bold: any } | null = null,
 ) {
   const stamp = brand?.stamp || {};
   const color = hexToRgb(stamp.color || brand?.primary_color || "#0070e8");
@@ -254,14 +317,17 @@ async function drawStamp(
   const showName = stamp.show_company_name ?? true;
   let lines: string[] = [];
   let fontSize = 0;
+  const arName = !!ar && hasArabic(text);
+  const nameFont = arName ? ar!.bold : helvBold;
+  const nameW = (l: string, size: number) => (arName ? rtlWidth(l, nameFont, size) : nameFont.widthOfTextAtSize(l, size));
   if (showName) {
     lines = [text];
-    fontSize = Math.min(10, innerW / Math.max(1, helvBold.widthOfTextAtSize(text, 1)));
+    fontSize = Math.min(10, innerW / Math.max(1, nameW(text, 1)));
     const words = text.split(/\s+/);
     if (fontSize < 7 && words.length > 1) {
       const mid = Math.ceil(words.length / 2);
       lines = [words.slice(0, mid).join(" "), words.slice(mid).join(" ")];
-      const widest = Math.max(...lines.map((l) => helvBold.widthOfTextAtSize(l, 1)));
+      const widest = Math.max(...lines.map((l) => nameW(l, 1)));
       fontSize = Math.min(10, innerW / Math.max(1, widest));
     }
     fontSize = Math.max(5, fontSize);
@@ -295,8 +361,9 @@ async function drawStamp(
   }
   for (const l of lines) {
     cursor -= fontSize;
-    const tw = helvBold.widthOfTextAtSize(l, fontSize);
-    page.drawText(l, { x: cx - tw / 2, y: cursor, size: fontSize, font: helvBold, color: stroke, opacity: 0.9 });
+    const tw = nameW(l, fontSize);
+    if (arName) drawRtl(page, l, { xRight: cx + tw / 2, y: cursor, size: fontSize, font: nameFont, color: stroke, opacity: 0.9 });
+    else page.drawText(l, { x: cx - tw / 2, y: cursor, size: fontSize, font: helvBold, color: stroke, opacity: 0.9 });
     cursor -= 2;
   }
 }
@@ -439,6 +506,8 @@ async function drawSignaturePlacements(
   signatureDataUrl: string,
   helv: any,
   helvBold: any,
+  ar: { regular: any; bold: any } | null = null,
+  rtlDoc = false,
 ): Promise<{ signer: number; company: number; fallback: boolean }> {
   const stampEnabled = !!brand?.stamp?.enabled;
   const pages = pdf.getPages();
@@ -446,9 +515,16 @@ async function drawSignaturePlacements(
 
   const dateLine = (page: any, rect: { x: number; y: number; width: number }, txt: string) => {
     const size = 7.5;
+    const color = rgb(0.45, 0.47, 0.52);
+    if (ar && hasArabic(txt)) {
+      const w = rtlWidth(txt, ar.regular, size);
+      drawRtl(page, txt, { xRight: rect.x + (rect.width + w) / 2, y: rect.y + 2, size, font: ar.regular, color });
+      return;
+    }
     const w = helv.widthOfTextAtSize(txt, size);
-    page.drawText(txt, { x: rect.x + (rect.width - w) / 2, y: rect.y + 2, size, font: helv, color: rgb(0.45, 0.47, 0.52) });
+    page.drawText(txt, { x: rect.x + (rect.width - w) / 2, y: rect.y + 2, size, font: helv, color });
   };
+  const arDates = rtlDoc && !!ar;
 
   for (const p of placements) {
     const page = pages[p.pageIndex];
@@ -458,12 +534,12 @@ async function drawSignaturePlacements(
     try {
       if (p.target === "company") {
         // Cachet de l'entreprise : toujours apposé automatiquement (image importée ou cachet généré)
-        await drawStamp(pdf, page, area, brand, helv, helvBold);
-        dateLine(page, p.rect, `Cachet apposé électroniquement le ${todayFr()}`);
+        await drawStamp(pdf, page, area, brand, helv, helvBold, ar);
+        dateLine(page, p.rect, arDates ? `خُتم إلكترونيًا بتاريخ ${todayFr()}` : `Cachet apposé électroniquement le ${todayFr()}`);
         companyDrawn++;
       } else {
         await drawSignerSignature(pdf, page, area, signatureDataUrl);
-        dateLine(page, p.rect, `Signé électroniquement le ${todayFr()}`);
+        dateLine(page, p.rect, arDates ? `وُقّع إلكترونيًا بتاريخ ${todayFr()}` : `Signé électroniquement le ${todayFr()}`);
         signerDrawn++;
       }
     } catch (e) {
@@ -507,6 +583,17 @@ async function buildSignedPdf(
   const helv = await pdf.embedFont(StandardFonts.Helvetica);
   const helvBold = await pdf.embedFont(StandardFonts.HelveticaBold);
 
+  // Document arabe (libellés arabes) ou valeurs / nom d'entreprise en arabe : police arabe
+  const rtlDoc = fieldDefs.some((d: any) => hasArabic(d.field_name));
+  const stampName = String(brandConfig?.stamp?.text || brandConfig?.company_name || "");
+  const needAr = rtlDoc || hasArabic(stampName) || Object.values(fieldValues ?? {}).some((v) => hasArabic(String(v ?? "")));
+  let ar: { regular: any; bold: any } | null = null;
+  if (needAr) {
+    try { ar = await embedArabicFonts(pdf); } catch (e) {
+      console.warn("[submit-signature] Arabic font unavailable:", (e as Error).message);
+    }
+  }
+
   // 1. Capture signature widget rects + REMOVE them from the form so flatten()
   //    doesn't paint their empty appearance over our drawings.
   const stampEnabled = !!brandConfig?.stamp?.enabled;
@@ -515,12 +602,12 @@ async function buildSignedPdf(
 
   // 2. Fill text fields (this updates appearances + flattens the form).
   if (fieldDefs.length > 0 && Object.keys(fieldValues).length > 0) {
-    const filled = await fillFields(pdf, fieldDefs, fieldValues, helv);
+    const filled = await fillFields(pdf, fieldDefs, fieldValues, helv, ar, rtlDoc);
     console.log(`[submit-signature] filled ${filled} fields`);
   }
 
   // 3. Draw signatures + stamp AFTER flatten so they sit on top.
-  await drawSignaturePlacements(pdf, placements, brandConfig, signatureDataUrl, helv, helvBold);
+  await drawSignaturePlacements(pdf, placements, brandConfig, signatureDataUrl, helv, helvBold, ar, rtlDoc);
 
   // Après flatten(), pdf-lib laisse dans les pages des références vers les champs supprimés :
   // on les retire pour obtenir un PDF propre (sinon certains lecteurs affichent des erreurs).
