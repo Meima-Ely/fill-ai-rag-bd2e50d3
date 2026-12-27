@@ -4,7 +4,7 @@ import re
 
 from crewai import Agent, Task
 
-from config import ENTREPRISE, llm
+from config import DEVISE, ENTREPRISE, llm
 
 
 def creer_controleur() -> Agent:
@@ -34,7 +34,7 @@ def tache_controle(controleur: Agent, analyse: Task) -> Task:
             "Si les modalités de paiement ne sont pas données, prévois un paiement par virement à la fin de la prestation.\n\n"
             "LANGUE : si la demande du directeur est en arabe, écris « prompt », « resume » et « manquant » "
             "en arabe (arabe standard moderne) ; sinon en français. Garde la devise indiquée "
-            "(riyal saoudien = ريال سعودي) ; s'il n'y en a pas, utilise le MRU.\n\n"
+            f"(riyal saoudien = ريال سعودي) ; s'il n'y en a pas, la devise est : {DEVISE}.\n\n"
             "Réponds UNIQUEMENT avec un objet JSON contenant les clés suivantes :\n"
             '- "template_type" : "contract", "nda", "quote" ou "invoice"\n'
             '- "signer_name" : nom du destinataire\n'

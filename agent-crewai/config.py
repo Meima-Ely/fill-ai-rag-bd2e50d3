@@ -8,6 +8,8 @@ load_dotenv()
 
 # Nom de l'entreprise (modifiable dans .env : ENTREPRISE=...)
 ENTREPRISE = os.environ.get("ENTREPRISE", "Richat Partners")
+# Devise utilisée quand le message n'en précise pas (ex. démo Arabie : DEVISE=ريال سعودي)
+DEVISE = os.environ.get("DEVISE", "MRU")
 
 TELEGRAM_BOT_TOKEN = os.environ["TELEGRAM_BOT_TOKEN"]
 ALLOWED_USER_IDS = {
