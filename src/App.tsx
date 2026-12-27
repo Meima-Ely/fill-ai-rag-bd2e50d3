@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -19,6 +19,14 @@ import Invite from "./pages/Invite";
 import NotFound from "./pages/NotFound";
 import ApiDocs from "./pages/ApiDocs";
 import Landing from "./pages/Landing";
+import { useAuth } from "@/hooks/useAuth";
+
+// Connecté : tableau de bord directement. Pas connecté : page d'accueil.
+function HomeRoute() {
+  const { session, loading } = useAuth();
+  if (loading) return null;
+  return session ? <Navigate to="/dashboard" replace /> : <Landing />;
+}
 import ResetPassword from "./pages/ResetPassword";
 import McpDocs from "./pages/McpDocs";
 import Pricing from "./pages/Pricing";
@@ -32,7 +40,7 @@ const App = () => (
       <Sonner />
       <BrowserRouter>
         <Routes>
-          <Route path="/" element={<Landing />} />
+          <Route path="/" element={<HomeRoute />} />
           <Route path="/pricing" element={<Pricing />} />
           <Route path="/auth" element={<Auth />} />
           <Route path="/reset-password" element={<ResetPassword />} />

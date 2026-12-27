@@ -22,4 +22,5 @@ else
 fi
 
 echo "▶ Démarrage de l'application web…"
-npx vite
+echo "➜ Tableau de bord : http://localhost:8080/dashboard"
+npx vite --open /dashboard
