@@ -8,6 +8,7 @@ import { useTheme } from "@/hooks/useTheme";
 import { useAuth } from "@/hooks/useAuth";
 import { LangProvider, useLang } from "@/hooks/useLang";
 import { texts } from "@/i18n/app";
+import { DomTranslator } from "@/i18n/DomTranslator";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -36,6 +37,7 @@ function Shell() {
 
   return (
     <SidebarProvider>
+      <DomTranslator active={lang === "ar"} />
       <div dir={dir} lang={lang} className={cn("flex min-h-screen w-full", lang === "ar" && "font-arabic")}>
         <AppSidebar />
         <div className="flex flex-1 flex-col">

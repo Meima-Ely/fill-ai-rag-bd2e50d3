@@ -31,6 +31,16 @@ export function LangProvider({ children }: { children: ReactNode }) {
     } catch {
       /* stockage indisponible : la langue reste en mémoire */
     }
+    // Sens de lecture de toute la page (fenêtres, menus et notifications compris)
+    const html = document.documentElement;
+    html.dir = lang === "ar" ? "rtl" : "ltr";
+    html.lang = lang;
+    document.body.classList.toggle("font-arabic", lang === "ar");
+    return () => {
+      html.dir = "ltr";
+      html.lang = "fr";
+      document.body.classList.remove("font-arabic");
+    };
   }, [lang]);
 
   const value: LangState = {
