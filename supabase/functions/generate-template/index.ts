@@ -58,11 +58,22 @@ const TEMPLATE_TOOL = {
   },
 };
 
+// Contrat de construction en arabe (عقد مقاولة, ترميم, بناء…)
+function isConstructionAr(templateType: string, text: string): boolean {
+  return String(templateType).toLowerCase() === "contract" && hasArabic(text) &&
+    /مقاول|ترميم|بناء|تشييد|إنشاء|انشاء|تشطيب|أعمال مدنية/.test(text);
+}
+
+const CONSTRUCTION_AR = `This is a Saudi construction contract (عقد مقاولة). Follow the structure of the Saudi Ministry of Finance model contracts: the RECIPIENT is «الطرف الأول» («صاحب العمل»), the COMPANY is «الطرف الثاني» («المقاول») — use these roles consistently in every clause. Sections, in this order and with these headings: «تمهيد» (start with «ولما كان الطرف الأول يرغب في…» and «ولما كان عرض المقاول قد اقترن بقبول صاحب العمل»، end with «فقد اتفق الطرفان وهما بكامل الأهلية المعتبرة شرعًا ونظامًا على ما يلي:»), «البند الأول: الغرض من العقد ونطاق الأعمال» (location and a precise list of the works requested), «البند الثاني: وثائق العقد» (this contract, the bill of quantities and specifications, any approved drawings), «البند الثالث: مدة التنفيذ» (in days, in figures and words, from the date of signature and site handover), «البند الرابع: قيمة العقد وطريقة الدفع» (in figures and words, state whether VAT is included; if no schedule is given: three instalments 30% at signature, 40% at 50% completion, 30% at final handover), «البند الخامس: التزامات المقاول» (execution per specifications and the Saudi Building Code, qualified workers, safety, site cleaning, no subcontracting without written consent), «البند السادس: التزامات صاحب العمل» (site handover, permits, payments on time), «البند السابع: غرامة التأخير» (if not given: 0.1% of the contract value per day of delay, capped at 10%), «البند الثامن: الضمان» (if not given: 12 months from final handover, without prejudice to the warranties required by the applicable regulations), «البند التاسع: فسخ العقد» (written notice, breach not remedied within 15 days), «البند العاشر: النظام الواجب التطبيق وتسوية النزاعات» (Saudi regulations, amicable settlement within 30 days, then the competent judicial authority in the Kingdom). Never cite article numbers of laws.`;
+
 async function generateTemplate(templateType: string, prompt: string, details?: Record<string, string>) {
   const apiKey = Deno.env.get("GEMINI_API_KEY");
   if (!apiKey) throw new Error("GEMINI_API_KEY missing");
 
   const sys = `You design professional, legally-sound business documents. Produce a clear ${templateType} with concise sections and a list of fillable fields the recipient must complete. Do NOT include any signature, "cachet", or stamp fields — those will be appended automatically. Keep field labels short (max 4 words). Only create fields for information the RECIPIENT must provide about themselves (identity, contact details, role). Never create fields for information already given in the request (dates, durations, amounts, company details): write it directly in the document text. If the document is an internship/stage contract and the request gives no start date, include two date fields labeled exactly "Date de début" and "Date de fin". Do NOT write a parties section ("Entre les soussignés", "Identification des parties"), do NOT write a final signature section ("Fait à…", "Signatures", "Lu et approuvé") and NEVER leave blanks or placeholders (____, ......, [Nom], XX): the parties block with the recipient's identity and the signature block are added automatically. Refer to the recipient only by role (« le Stagiaire », « le Client », « le Prestataire »…). Write in the language of the description. If the description is in Arabic, write EVERYTHING (title, headings, bodies, field labels) in formal Modern Standard Arabic as used in Saudi contracts, with amounts in Saudi riyals (ريال سعودي), refer to the company as « الطرف الأول » and to the recipient as « الطرف الثاني », and number the clauses (البند الأول، البند الثاني…). The FIRST section must have the heading exactly «تمهيد» (a preamble made of «حيث إن…» statements, ending with «فقد اتفق الطرفان وهما بكامل الأهلية المعتبرة شرعًا ونظامًا على ما يلي:»). Do NOT write «بسم الله», the opening «إنه في يوم…», the parties, nor a clause about the number of copies of the contract: they are added automatically.`;
+  const sysFull = isConstructionAr(templateType, prompt)
+    ? `${sys.replace("refer to the company as « الطرف الأول » and to the recipient as « الطرف الثاني »", "refer to the recipient as « الطرف الأول » (صاحب العمل) and to the company as « الطرف الثاني » (المقاول)")} ${CONSTRUCTION_AR}`
+    : sys;
   const userMsg = `Document type: ${templateType}\n\nDescription:\n${prompt}\n\n${
     details ? "Details:\n" + Object.entries(details).map(([k, v]) => `- ${k}: ${v}`).join("\n") : ""
   }`;
@@ -73,7 +84,7 @@ async function generateTemplate(templateType: string, prompt: string, details?: 
     body: JSON.stringify({
       model: "google/gemini-3-flash-preview",
       messages: [
-        { role: "system", content: sys },
+        { role: "system", content: sysFull },
         { role: "user", content: userMsg },
       ],
       tools: [TEMPLATE_TOOL],
@@ -158,7 +169,7 @@ async function renderPdf(
   tpl: TemplateData,
   brand: BrandConfig,
   supabase: ReturnType<typeof createClient>,
-  opts: { role: string; parties: boolean; rtl?: boolean } = { role: "Signataire", parties: false },
+  opts: { role: string; parties: boolean; rtl?: boolean; construction?: boolean } = { role: "Signataire", parties: false },
 ) {
   const pdf = await PDFDocument.create();
   const rtl = !!opts.rtl;
@@ -195,7 +206,9 @@ async function renderPdf(
     ? {
       parties: (() => {
         const d = saudiDates();
-        return `إنه في يوم ${d.weekday}${d.hijri ? " " + d.hijri : ""}، الموافق ${d.gregorian}، تم الاتفاق بين كل من:`;
+        const city = (brand.address ?? "").split(/[،,]/)[0].trim();
+        const inCity = city && city.split(/\s+/).length <= 3 ? ` بمدينة ${city}` : "";
+        return `بعون الله وتوفيقه، إنه في يوم ${d.weekday}${d.hijri ? " " + d.hijri : ""}، الموافق ${d.gregorian}، حُرر هذا العقد${inCity} بين كل من:`;
       })(),
       first: (c: string, coord: string) =>
         `الطرف الأول: ${c || "المؤسسة"}${brand.siret ? "، سجل تجاري رقم " + brand.siret : ""}${coord ? "، " + coord : ""}، ويُشار إليه فيما بعد بـ «الطرف الأول».`,
@@ -205,9 +218,13 @@ async function renderPdf(
       phone: "هاتف",
       signatures: "التوقيعات",
       signNote: "تم توقيع هذا المستند إلكترونيًا، ويظهر تاريخ التوقيع داخل كل إطار.",
-      companyTitle: (c: string) => `الطرف الأول: ${c || "المؤسسة"}`,
+      companyTitle: (c: string) => opts.construction ? `الطرف الثاني (المقاول): ${c || "المؤسسة"}` : `الطرف الأول: ${c || "المؤسسة"}`,
       companySub: "الختم والتوقيع",
-      signerTitle: "الطرف الثاني",
+      signerTitle: opts.construction ? "الطرف الأول (صاحب العمل)" : "الطرف الثاني",
+      ownerFirst: "الطرف الأول (صاحب العمل):",
+      ownerEnd: "ويُشار إليه فيما بعد بـ «الطرف الأول» أو «صاحب العمل».",
+      contractor: (c: string, coord: string) =>
+        `الطرف الثاني (المقاول): ${c || "المؤسسة"}${brand.siret ? "، سجل تجاري رقم " + brand.siret : ""}${coord ? "، " + coord : ""}، ويُشار إليه فيما بعد بـ «الطرف الثاني» أو «المقاول».`,
       signerSub: "قرأت ووافقت",
       page: (i: number, n: number) => `صفحة ${i} من ${n}`,
     }
@@ -221,6 +238,7 @@ async function renderPdf(
       phone: "tél.",
       signatures: "Signatures",
       signNote: "Document signé électroniquement. La date de signature figure dans chaque cadre.",
+      ownerFirst: "", ownerEnd: "", contractor: (_c: string, _coord: string) => "",
       companyTitle: (c: string) => `Pour ${c || "l'Entreprise"}`,
       companySub: "Cachet et signature",
       signerTitle: `Le ${role}`,
@@ -405,16 +423,27 @@ async function renderPdf(
         y -= 22;
       }
       const coord = [brand.address, brand.phone ? `${L.phone} ${brand.phone}` : ""].filter(Boolean).join(rtl ? "، " : ", ");
-      paragraph(L.first(company, coord));
-      y -= 6;
-      drawStart(page, L.second, MARGIN, y, rtl ? BODY : 11, bold, dark);
-      y -= rtl ? 26 : 22;
+      if (opts.construction) {
+        drawStart(page, L.ownerFirst, MARGIN, y, BODY, bold, dark);
+        y -= 26;
+      } else {
+        paragraph(L.first(company, coord));
+        y -= 6;
+        drawStart(page, L.second, MARGIN, y, rtl ? BODY : 11, bold, dark);
+        y -= rtl ? 26 : 22;
+      }
     } else {
       drawStart(page, L.info, MARGIN, y, H2, bold, primary);
       y -= 24;
     }
     for (const { f, i } of dataFields) lineField(f.label, i, f.type);
-    if (opts.parties) {
+    if (opts.parties && opts.construction) {
+      y -= 2;
+      paragraph(L.ownerEnd);
+      y -= 8;
+      const coord = [brand.address, brand.phone ? `${L.phone} ${brand.phone}` : ""].filter(Boolean).join("، ");
+      paragraph(L.contractor(company, coord));
+    } else if (opts.parties) {
       y -= 2;
       paragraph(L.secondEnd);
     }
@@ -440,7 +469,10 @@ async function renderPdf(
     drawStart(page, L.signNote, MARGIN, y, 9, font, gray);
     y -= 22;
     const isCompany = (l: string) => /cachet|tampon|stamp|entreprise|ختم/i.test(l);
-    const ordered = [...sigFields].sort((a, b) => Number(isCompany(b.f.label)) - Number(isCompany(a.f.label)));
+    const ordered = [...sigFields].sort((a, b) =>
+      opts.construction
+        ? Number(isCompany(a.f.label)) - Number(isCompany(b.f.label))
+        : Number(isCompany(b.f.label)) - Number(isCompany(a.f.label)));
     const GAP = 20;
     const colW = (MAX_W - GAP) / 2;
     const top = y;
@@ -588,6 +620,12 @@ Deno.serve(async (req) => {
         /stage|intern(ship)?|stagiaire|alternance|تدريب|متدرب/i.test(`${prompt} ${tpl.title}`);
       type F = { label: string; type: "text" | "date" };
       const FORMULAIRES_AR: Record<string, F[]> = {
+        construction: [
+          { label: "الاسم الكامل", type: "text" },
+          { label: "رقم الهوية الوطنية أو الإقامة أو السجل التجاري", type: "text" },
+          { label: "رقم الجوال", type: "text" },
+          { label: "العنوان الوطني", type: "text" },
+        ],
         stage: [
           { label: "الاسم الكامل", type: "text" },
           { label: "تاريخ الميلاد", type: "date" },
@@ -642,7 +680,8 @@ Deno.serve(async (req) => {
         : (t === "nda") ? "nda"
         : (t === "contract") ? "contract"
         : null;
-      if (cle) tpl.fields = [...(rtl ? FORMULAIRES_AR : FORMULAIRES)[cle]];
+      const cleAr = cle === "contract" && isConstructionAr(String(template_type), `${prompt} ${tpl.title}`) ? "construction" : cle;
+      if (cle) tpl.fields = [...(rtl ? FORMULAIRES_AR[cleAr!] : FORMULAIRES[cle])];
     }
 
     // Internship/stage contracts must always include start + end date fields
@@ -694,7 +733,15 @@ Deno.serve(async (req) => {
       if (iPre < 0) {
         tpl.sections.unshift({
           heading: "تمهيد",
-          body: "حيث إن الطرف الأول يمارس نشاطه وفق الأنظمة المعمول بها في المملكة العربية السعودية، وحيث إن الطرف الثاني يرغب في التعاقد معه وفق الشروط الواردة في هذا العقد، فقد اتفق الطرفان وهما بكامل الأهلية المعتبرة شرعًا ونظامًا على ما يلي، ويُعد هذا التمهيد جزءًا لا يتجزأ من العقد.",
+          body: isConstructionAr(String(template_type), `${prompt} ${tpl.title}`)
+            ? "ولما كان الطرف الأول يرغب في تنفيذ الأعمال المبينة في هذا العقد، ولما كان عرض المقاول قد اقترن بقبول صاحب العمل، فقد اتفق الطرفان وهما بكامل الأهلية المعتبرة شرعًا ونظامًا على ما يلي، ويُعد هذا التمهيد جزءًا لا يتجزأ من العقد."
+            : "حيث إن الطرف الأول يمارس نشاطه وفق الأنظمة المعمول بها في المملكة العربية السعودية، وحيث إن الطرف الثاني يرغب في التعاقد معه وفق الشروط الواردة في هذا العقد، فقد اتفق الطرفان وهما بكامل الأهلية المعتبرة شرعًا ونظامًا على ما يلي، ويُعد هذا التمهيد جزءًا لا يتجزأ من العقد.",
+        });
+      }
+      if (!tpl.sections.some((sct) => /النزاع|النظام الواجب/.test(sct.heading ?? ""))) {
+        tpl.sections.push({
+          heading: "النظام الواجب التطبيق وتسوية النزاعات",
+          body: "يخضع هذا العقد ويُفسَّر وفقًا للأنظمة المعمول بها في المملكة العربية السعودية، وفي حال نشوء أي خلاف بين الطرفين حول تفسيره أو تنفيذه يُسعى إلى حله وديًا، فإن تعذّر ذلك خلال ثلاثين يومًا يُحال النزاع إلى الجهة القضائية المختصة في المملكة.",
         });
       }
       tpl.sections.push({
@@ -707,7 +754,8 @@ Deno.serve(async (req) => {
     const role = signerLabel.replace(/^signature\s*/i, "").trim() || "Signataire";
     const t0 = String(template_type).toLowerCase();
     const parties = t0 === "contract" || t0 === "nda";
-    const { bytes, fieldMeta } = await renderPdf(tpl, brand, supabase, { role, parties, rtl });
+    const construction = rtl && isConstructionAr(String(template_type), `${prompt} ${tpl.title}`);
+    const { bytes, fieldMeta } = await renderPdf(tpl, brand, supabase, { role, parties, rtl, construction });
     console.log("[generate-template] final fields:", fieldMeta.map((f) => `${f.name}=${f.label}(${f.type})`).join(", "));
 
     const documentId = crypto.randomUUID();
