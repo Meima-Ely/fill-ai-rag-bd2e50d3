@@ -118,3 +118,9 @@
     @apply bg-background text-foreground antialiased;
   }
 }
+
+/* Interface en arabe : police Cairo, lisible à l'écran */
+.font-arabic,
+.font-arabic * {
+  font-family: "Cairo", "DM Sans", system-ui, sans-serif;
+}

@@ -13,6 +13,8 @@ import {
 } from "lucide-react";
 import { NavLink, useLocation } from "react-router-dom";
 import { useBrand } from "@/hooks/useBrand";
+import { useLang } from "@/hooks/useLang";
+import { texts } from "@/i18n/app";
 
 import {
   Sidebar,
@@ -30,22 +32,26 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 
-const mainItems = [
-  { title: "Tableau de bord", url: "/dashboard", icon: LayoutDashboard },
-  { title: "Créer", url: "/create", icon: Wand2 },
-  { title: "Téléverser & Remplir", url: "/upload", icon: FileUp },
-  { title: "Documents", url: "/documents", icon: FileText },
-  { title: "Base de connaissances", url: "/rag", icon: Database },
+const mainDefs = [
+  { key: "dashboard", url: "/dashboard", icon: LayoutDashboard },
+  { key: "create", url: "/create", icon: Wand2 },
+  { key: "upload", url: "/upload", icon: FileUp },
+  { key: "documents", url: "/documents", icon: FileText },
+  { key: "rag", url: "/rag", icon: Database },
 ];
 
-const settingsItems = [
-  { title: "Espace de travail", url: "/workspace", icon: Building2 },
-  { title: "Marque", url: "/brand", icon: Palette },
-  { title: "Équipe", url: "/team", icon: Users },
+const settingsDefs = [
+  { key: "workspace", url: "/workspace", icon: Building2 },
+  { key: "brand", url: "/brand", icon: Palette },
+  { key: "team", url: "/team", icon: Users },
 ];
 
 export function AppSidebar() {
   const { state } = useSidebar();
+  const { lang } = useLang();
+  const T = texts(lang);
+  const mainItems = mainDefs.map((d) => ({ ...d, title: T.routes[d.key] }));
+  const settingsItems = settingsDefs.map((d) => ({ ...d, title: T.routes[d.key] }));
   const collapsed = state === "collapsed";
   const { pathname } = useLocation();
 
@@ -63,12 +69,12 @@ export function AppSidebar() {
   const companyLabel = brand.company_name?.trim() || "v2";
 
   return (
-    <Sidebar collapsible="icon">
+    <Sidebar collapsible="icon" side={lang === "ar" ? "right" : "left"} dir={lang === "ar" ? "rtl" : "ltr"} className={lang === "ar" ? "font-arabic" : undefined}>
       <SidebarHeader className="border-b border-sidebar-border">
         <div className="flex items-center gap-2 px-2 py-3">
           <div className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-glow">
             <Sparkles className="h-4 w-4" />
-            <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-accent" />
+            <span className="absolute -end-0.5 -top-0.5 h-2 w-2 rounded-full bg-accent" />
           </div>
           {!collapsed && (
             <div className="flex flex-col leading-tight">
@@ -83,7 +89,7 @@ export function AppSidebar() {
 
       <SidebarContent>
         <SidebarGroup>
-          <SidebarGroupLabel>Principal</SidebarGroupLabel>
+          <SidebarGroupLabel>{T.groupMain}</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
               {mainItems.map((item) => (
@@ -101,17 +107,17 @@ export function AppSidebar() {
         </SidebarGroup>
 
         <SidebarGroup>
-          <SidebarGroupLabel>Paramètres</SidebarGroupLabel>
+          <SidebarGroupLabel>{T.groupSettings}</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
               <SidebarMenuItem>
                 <SidebarMenuButton
                   isActive={settingsExpanded}
-                  tooltip="Paramètres"
+                  tooltip={T.groupSettings}
                   className={linkCls(settingsExpanded)}
                 >
                   <Settings className="h-4 w-4" />
-                  {!collapsed && <span>Paramètres</span>}
+                  {!collapsed && <span>{T.groupSettings}</span>}
                 </SidebarMenuButton>
                 {!collapsed && (
                   <SidebarMenuSub>
