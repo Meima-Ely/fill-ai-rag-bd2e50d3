@@ -2,7 +2,7 @@ import { aiFetch } from "../_shared/ai.ts";
 // Generate a fillable PDF template from a natural-language prompt using Lovable AI.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFImage, type PDFPage } from "npm:pdf-lib@1.17.1";
-import { drawRtl, embedArabicFonts, hasArabic, rtlWidth, wrapRtl } from "../_shared/arabic.ts";
+import { drawRtl, embedArabicFonts, hasArabic, rtlWidth, saudiDates, wrapRtl } from "../_shared/arabic.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -62,7 +62,7 @@ async function generateTemplate(templateType: string, prompt: string, details?: 
   const apiKey = Deno.env.get("GEMINI_API_KEY");
   if (!apiKey) throw new Error("GEMINI_API_KEY missing");
 
-  const sys = `You design professional, legally-sound business documents. Produce a clear ${templateType} with concise sections and a list of fillable fields the recipient must complete. Do NOT include any signature, "cachet", or stamp fields — those will be appended automatically. Keep field labels short (max 4 words). Only create fields for information the RECIPIENT must provide about themselves (identity, contact details, role). Never create fields for information already given in the request (dates, durations, amounts, company details): write it directly in the document text. If the document is an internship/stage contract and the request gives no start date, include two date fields labeled exactly "Date de début" and "Date de fin". Do NOT write a parties section ("Entre les soussignés", "Identification des parties"), do NOT write a final signature section ("Fait à…", "Signatures", "Lu et approuvé") and NEVER leave blanks or placeholders (____, ......, [Nom], XX): the parties block with the recipient's identity and the signature block are added automatically. Refer to the recipient only by role (« le Stagiaire », « le Client », « le Prestataire »…). Write in the language of the description. If the description is in Arabic, write EVERYTHING (title, headings, bodies, field labels) in formal Modern Standard Arabic as used in Saudi contracts, with amounts in Saudi riyals (ريال سعودي), refer to the company as « الطرف الأول » and to the recipient as « الطرف الثاني », and number the clauses (البند الأول، البند الثاني…).`;
+  const sys = `You design professional, legally-sound business documents. Produce a clear ${templateType} with concise sections and a list of fillable fields the recipient must complete. Do NOT include any signature, "cachet", or stamp fields — those will be appended automatically. Keep field labels short (max 4 words). Only create fields for information the RECIPIENT must provide about themselves (identity, contact details, role). Never create fields for information already given in the request (dates, durations, amounts, company details): write it directly in the document text. If the document is an internship/stage contract and the request gives no start date, include two date fields labeled exactly "Date de début" and "Date de fin". Do NOT write a parties section ("Entre les soussignés", "Identification des parties"), do NOT write a final signature section ("Fait à…", "Signatures", "Lu et approuvé") and NEVER leave blanks or placeholders (____, ......, [Nom], XX): the parties block with the recipient's identity and the signature block are added automatically. Refer to the recipient only by role (« le Stagiaire », « le Client », « le Prestataire »…). Write in the language of the description. If the description is in Arabic, write EVERYTHING (title, headings, bodies, field labels) in formal Modern Standard Arabic as used in Saudi contracts, with amounts in Saudi riyals (ريال سعودي), refer to the company as « الطرف الأول » and to the recipient as « الطرف الثاني », and number the clauses (البند الأول، البند الثاني…). The FIRST section must have the heading exactly «تمهيد» (a preamble made of «حيث إن…» statements, ending with «فقد اتفق الطرفان وهما بكامل الأهلية المعتبرة شرعًا ونظامًا على ما يلي:»). Do NOT write «بسم الله», the opening «إنه في يوم…», the parties, nor a clause about the number of copies of the contract: they are added automatically.`;
   const userMsg = `Document type: ${templateType}\n\nDescription:\n${prompt}\n\n${
     details ? "Details:\n" + Object.entries(details).map(([k, v]) => `- ${k}: ${v}`).join("\n") : ""
   }`;
@@ -193,9 +193,12 @@ async function renderPdf(
   const role = opts.role || "Signataire";
   const L = rtl
     ? {
-      parties: "تم الاتفاق بين كل من:",
+      parties: (() => {
+        const d = saudiDates();
+        return `إنه في يوم ${d.weekday}${d.hijri ? " " + d.hijri : ""}، الموافق ${d.gregorian}، تم الاتفاق بين كل من:`;
+      })(),
       first: (c: string, coord: string) =>
-        `الطرف الأول: ${c || "المؤسسة"}${coord ? "، " + coord : ""}، ويُشار إليه فيما بعد بـ «الطرف الأول».`,
+        `الطرف الأول: ${c || "المؤسسة"}${brand.siret ? "، سجل تجاري رقم " + brand.siret : ""}${coord ? "، " + coord : ""}، ويُشار إليه فيما بعد بـ «الطرف الأول».`,
       second: "الطرف الثاني:",
       secondEnd: "ويُشار إليه فيما بعد بـ «الطرف الثاني».",
       info: "بيانات العميل",
@@ -295,7 +298,7 @@ async function renderPdf(
     // Footer
     page.drawRectangle({ x: MARGIN, y: FOOTER_H + 6, width: MAX_W, height: 0.5, color: primary });
     const line1Parts = [brand.company_name, brand.address].filter(Boolean);
-    const line2Parts = [brand.phone, brand.website, brand.siret ? `SIRET ${brand.siret}` : null].filter(Boolean);
+    const line2Parts = [brand.phone, brand.website, brand.siret ? (rtl ? `س.ت ${brand.siret}` : `SIRET ${brand.siret}`) : null].filter(Boolean);
     if (line1Parts.length) drawStart(page, truncate(line1Parts.join(" • "), font, 9, MAX_W - 80), MARGIN, FOOTER_H - 8, 9, font, gray);
     if (line2Parts.length) drawStart(page, truncate(line2Parts.join(" • "), font, 9, MAX_W), MARGIN, FOOTER_H - 21, 9, font, gray);
     if (brand.legal_mentions) drawStart(page, truncate(brand.legal_mentions, font, 8, MAX_W), MARGIN, FOOTER_H - 33, 8, font, lightGray);
@@ -333,12 +336,20 @@ async function renderPdf(
     return lines;
   };
 
+  // بسم الله الرحمن الرحيم (contrats en arabe)
+  if (rtl) {
+    const basmala = "بسم الله الرحمن الرحيم";
+    drawAt(page, basmala, (PAGE_W - W(basmala, bold, 16)) / 2, y + 4, 16, bold, dark);
+    y -= 34;
+  }
+
   // Title
   newPageIfNeeded(40);
-  for (const line of wrap(tpl.title, bold, 22, MAX_W)) {
-    newPageIfNeeded(28);
-    drawStart(page, line, MARGIN, y, 22, bold, primary);
-    y -= rtl ? 30 : 26;
+  const TITLE = rtl ? 24 : 22;
+  for (const line of wrap(tpl.title, bold, TITLE, MAX_W)) {
+    newPageIfNeeded(34);
+    drawStart(page, line, MARGIN, y, TITLE, bold, primary);
+    y -= rtl ? 36 : 26;
   }
   y += 14;
   page.drawRectangle({ x: mx(MARGIN, 60), y, width: 60, height: 2, color: primary });
@@ -349,9 +360,11 @@ async function renderPdf(
   const dataFields = indexed.filter((x) => x.f.type !== "signature");
   const sigFields = indexed.filter((x) => x.f.type === "signature");
   const faint = rgb(0.78, 0.8, 0.85);
-  const LINE_H = rtl ? 19 : 15;
+  const LINE_H = rtl ? 23 : 15;
+  const BODY = rtl ? 12.5 : 11;
+  const H2 = rtl ? 14.5 : 13;
 
-  const paragraph = (text: string, fnt: PDFFont = font, size = 11, color = dark) => {
+  const paragraph = (text: string, fnt: PDFFont = font, size = BODY, color = dark) => {
     for (const line of wrap(text, fnt, size, MAX_W)) {
       newPageIfNeeded(LINE_H + 1);
       drawStart(page, line, MARGIN, y, size, fnt, color);
@@ -361,11 +374,11 @@ async function renderPdf(
 
   // Champ « Libellé : ……… » écrit dans la même police que le texte
   const lineField = (label: string, i: number, type: string) => {
-    newPageIfNeeded(26);
+    newPageIfNeeded(30);
     const lbl = `${label} :`.replace(/ :$/, rtl ? ":" : " :");
     const x0 = MARGIN + 14;
-    drawStart(page, lbl, x0, y, 11, bold, dark);
-    const fxLogical = x0 + W(lbl, bold, 11) + 6;
+    drawStart(page, lbl, x0, y, rtl ? BODY : 11, bold, dark);
+    const fxLogical = x0 + W(lbl, bold, rtl ? BODY : 11) + 6;
     const fw = MARGIN + MAX_W - fxLogical;
     const fx = mx(fxLogical, fw);
     page.drawLine({ start: { x: fx, y: y - 3 }, end: { x: fx + fw, y: y - 3 }, thickness: 0.6, color: faint, dashArray: [1.5, 2] });
@@ -377,22 +390,27 @@ async function renderPdf(
     });
     try { tf.setFontSize(11); } catch (_) { /* ignore */ }
     fieldMeta.push({ name, label, type });
-    y -= rtl ? 24 : 22;
+    y -= rtl ? 28 : 22;
   };
 
   // Bloc « Entre les soussignés » / « تم الاتفاق بين » avec les champs à remplir
   if (dataFields.length > 0) {
     newPageIfNeeded(60);
     if (opts.parties) {
-      drawStart(page, L.parties, MARGIN, y, 13, bold, primary);
-      y -= 22;
+      if (rtl) {
+        paragraph(L.parties, bold, BODY, dark);
+        y -= 4;
+      } else {
+        drawStart(page, L.parties, MARGIN, y, 13, bold, primary);
+        y -= 22;
+      }
       const coord = [brand.address, brand.phone ? `${L.phone} ${brand.phone}` : ""].filter(Boolean).join(rtl ? "، " : ", ");
       paragraph(L.first(company, coord));
       y -= 6;
-      drawStart(page, L.second, MARGIN, y, 11, bold, dark);
-      y -= 22;
+      drawStart(page, L.second, MARGIN, y, rtl ? BODY : 11, bold, dark);
+      y -= rtl ? 26 : 22;
     } else {
-      drawStart(page, L.info, MARGIN, y, 13, bold, primary);
+      drawStart(page, L.info, MARGIN, y, H2, bold, primary);
       y -= 24;
     }
     for (const { f, i } of dataFields) lineField(f.label, i, f.type);
@@ -405,9 +423,9 @@ async function renderPdf(
 
   // Sections
   for (const sct of tpl.sections) {
-    newPageIfNeeded(30);
-    drawStart(page, sct.heading, MARGIN, y, 13, bold, primary);
-    y -= rtl ? 22 : 18;
+    newPageIfNeeded(rtl ? 50 : 30);
+    drawStart(page, sct.heading, MARGIN, y, H2, bold, primary);
+    y -= rtl ? 26 : 18;
     paragraph(sct.body);
     y -= 10;
   }
@@ -417,7 +435,7 @@ async function renderPdf(
     const BOX_H = 92;
     newPageIfNeeded(40 + 30 + BOX_H + 10);
     y -= 6;
-    drawStart(page, L.signatures, MARGIN, y, 13, bold, primary);
+    drawStart(page, L.signatures, MARGIN, y, H2, bold, primary);
     y -= 16;
     drawStart(page, L.signNote, MARGIN, y, 9, font, gray);
     y -= 22;
@@ -433,8 +451,8 @@ async function renderPdf(
       const title = truncate(comp ? L.companyTitle(company) : L.signerTitle, bold, 11, colW);
       const sub = comp ? L.companySub : L.signerSub;
       if (rtl) {
-        drawRtl(page, title, { xRight: x + colW, y: top, size: 11, font: bold, color: dark });
-        drawRtl(page, sub, { xRight: x + colW, y: top - 14, size: 9, font, color: gray });
+        drawRtl(page, title, { xRight: x + colW, y: top, size: 12, font: bold, color: dark });
+        drawRtl(page, sub, { xRight: x + colW, y: top - 15, size: 10, font, color: gray });
       } else {
         page.drawText(title, { x, y: top, size: 11, font: bold, color: dark });
         page.drawText(sub, { x, y: top - 13, size: 9, font, color: gray });
@@ -661,11 +679,29 @@ Deno.serve(async (req) => {
     // Retire les sections « parties » / « signatures » écrites par l'IA (on les ajoute nous-mêmes)
     // et les blancs du type ______ ou ……
     tpl.sections = (tpl.sections ?? [])
-      .filter((sct) => !/^\s*(signatures?|entre les soussign|identification des parties|les parties|fait [àa]|التوقيع|أطراف العقد|الأطراف|الطرفان|تم الاتفاق بين)/i.test(sct.heading ?? ""))
+      .filter((sct) => !/^\s*(signatures?|entre les soussign|identification des parties|les parties|fait [àa]|التوقيع|أطراف العقد|الأطراف|الطرفان|تم الاتفاق بين|بسم الله|إنه في يوم)/i.test(sct.heading ?? ""))
+      .filter((sct) => !/نسخ(ة|تين)? العقد|نسختين/.test(sct.heading ?? ""))
       .map((sct) => ({
         ...sct,
         body: String(sct.body ?? "").replace(/_{3,}|\.{4,}|…{2,}/g, "").replace(/[ \t]{2,}/g, " "),
       }));
+
+    // Contrat saoudien : préambule (تمهيد) en premier et clause finale sur les exemplaires
+    if (rtl && (String(template_type).toLowerCase() === "contract" || String(template_type).toLowerCase() === "nda")) {
+      tpl.sections = tpl.sections.map((sct) => ({ ...sct, body: sct.body.replace(/^\s*بسم الله الرحمن الرحيم\s*/, "") }));
+      const iPre = tpl.sections.findIndex((sct) => /تمهيد/.test(sct.heading ?? ""));
+      if (iPre > 0) tpl.sections.unshift(...tpl.sections.splice(iPre, 1));
+      if (iPre < 0) {
+        tpl.sections.unshift({
+          heading: "تمهيد",
+          body: "حيث إن الطرف الأول يمارس نشاطه وفق الأنظمة المعمول بها في المملكة العربية السعودية، وحيث إن الطرف الثاني يرغب في التعاقد معه وفق الشروط الواردة في هذا العقد، فقد اتفق الطرفان وهما بكامل الأهلية المعتبرة شرعًا ونظامًا على ما يلي، ويُعد هذا التمهيد جزءًا لا يتجزأ من العقد.",
+        });
+      }
+      tpl.sections.push({
+        heading: "البند الختامي: نسخ العقد",
+        body: "حُرر هذا العقد من نسختين أصليتين، بيد كل طرف نسخة للعمل بموجبها، وقد وقّع عليه الطرفان إلكترونيًا بعد الاطلاع والموافقة على جميع ما ورد فيه.",
+      });
+    }
 
     const signerLabel = signatureLabels.find((l) => !/cachet|tampon|stamp/i.test(l)) ?? "Signature";
     const role = signerLabel.replace(/^signature\s*/i, "").trim() || "Signataire";

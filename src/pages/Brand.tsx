@@ -149,7 +149,7 @@ export default function Brand() {
                 <Field label="Phone" value={brand.phone} onChange={(v) => update("phone", v)} />
                 <Field label="Website" value={brand.website} onChange={(v) => update("website", v)} />
               </div>
-              <Field label="SIRET" value={brand.siret} onChange={(v) => update("siret", v)} />
+              <Field label="SIRET / N° registre de commerce" value={brand.siret} onChange={(v) => update("siret", v)} />
               <div className="space-y-2">
                 <Label>Legal mentions</Label>
                 <Textarea rows={2} value={brand.legal_mentions || ""} onChange={(e) => update("legal_mentions", e.target.value)} />

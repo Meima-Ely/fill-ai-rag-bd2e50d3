@@ -1,24 +1,35 @@
-// Arabe dans les PDF : police Cairo + écriture de droite à gauche.
-// - fontkit 2 fait la liaison des lettres et inverse les mots arabes,
-// - ce module remet les chiffres et le texte latin dans le bon sens
-//   et inverse les parenthèses / guillemets dans les passages arabes.
+// Arabe dans les PDF : police Naskh traditionnelle (Amiri) + écriture de droite à gauche.
+// - fontkit 2 fait la mise en forme (liaisons, ligatures comme « الله », positions des lettres),
+// - chaque lettre est placée à la position calculée par fontkit (pdf-lib seul ignore ces positions),
+// - les chiffres et le texte latin restent de gauche à droite,
+// - les parenthèses / guillemets sont inversés dans les passages arabes.
 import * as fk from "npm:fontkit@2.0.4";
-import type { PDFDocument, PDFFont, PDFPage, RGB } from "npm:pdf-lib@1.17.1";
+import {
+  beginText, endText, PDFHexString, popGraphicsState, pushGraphicsState, rgb,
+  setFillingColor, setFontAndSize, setTextMatrix, showText,
+  type PDFDocument, type PDFFont, type PDFPage, type RGB,
+} from "npm:pdf-lib@1.17.1";
 
 const AR_RE = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
 export const hasArabic = (s?: string | null): boolean => !!s && AR_RE.test(s);
 
-const VERSION = "0.4.2";
+// Amiri : Naskh traditionnel, proche de la police « Traditional Arabic » des contrats saoudiens.
+const VERSION = "0.4.1";
+const PKG = `@expo-google-fonts/amiri@${VERSION}`;
 const FONT_URLS: Record<"regular" | "bold", string[]> = {
   regular: [
-    `https://cdn.jsdelivr.net/npm/@expo-google-fonts/cairo@${VERSION}/400Regular/Cairo_400Regular.ttf`,
-    `https://unpkg.com/@expo-google-fonts/cairo@${VERSION}/400Regular/Cairo_400Regular.ttf`,
+    `https://cdn.jsdelivr.net/npm/${PKG}/400Regular/Amiri_400Regular.ttf`,
+    `https://unpkg.com/${PKG}/400Regular/Amiri_400Regular.ttf`,
   ],
   bold: [
-    `https://cdn.jsdelivr.net/npm/@expo-google-fonts/cairo@${VERSION}/700Bold/Cairo_700Bold.ttf`,
-    `https://unpkg.com/@expo-google-fonts/cairo@${VERSION}/700Bold/Cairo_700Bold.ttf`,
+    `https://cdn.jsdelivr.net/npm/${PKG}/700Bold/Amiri_700Bold.ttf`,
+    `https://unpkg.com/${PKG}/700Bold/Amiri_700Bold.ttf`,
   ],
 };
+
+// Police fontkit associée à chaque police pdf-lib (pour la mise en forme et les positions)
+// deno-lint-ignore no-explicit-any
+const FK = new WeakMap<PDFFont, any>();
 
 const cache = new Map<string, Uint8Array>();
 
@@ -50,9 +61,13 @@ export async function embedArabicFonts(pdf: PDFDocument): Promise<{ regular: PDF
   // deno-lint-ignore no-explicit-any
   pdf.registerFontkit({ create: (b: Uint8Array) => (fk as any).create(b) } as any);
   const [r, b] = await Promise.all([fontBytes("regular"), fontBytes("bold")]);
-  // subset: false — le sous-ensemble de pdf-lib n'est pas compatible avec fontkit 2 (police ~95 Ko).
+  // subset: false — le sous-ensemble de pdf-lib n'est pas compatible avec fontkit 2.
   const regular = await pdf.embedFont(r, { subset: false });
   const bold = await pdf.embedFont(b, { subset: false });
+  // deno-lint-ignore no-explicit-any
+  FK.set(regular, (fk as any).create(r));
+  // deno-lint-ignore no-explicit-any
+  FK.set(bold, (fk as any).create(b));
   return { regular, bold };
 }
 
@@ -80,6 +95,44 @@ export function splitRuns(line: string): Run[] {
   return runs.filter((r) => r.text.length > 0);
 }
 
+// Largeur d'un passage arabe, mise en forme comprise
+function shapedWidth(font: PDFFont, text: string, size: number): number {
+  const f = FK.get(font);
+  if (!f) return font.widthOfTextAtSize(text, size);
+  return (f.layout(text).advanceWidth * size) / f.unitsPerEm;
+}
+
+// Dessine un passage arabe lettre par lettre, aux positions calculées par fontkit
+function drawShaped(page: PDFPage, font: PDFFont, text: string, x: number, y: number, size: number, color?: RGB, opacity?: number) {
+  const f = FK.get(font);
+  if (!f) {
+    page.drawText(text, { x, y, size, font, color, opacity });
+    return;
+  }
+  font.encodeText(text); // enregistre les lettres utilisées (largeurs + copier-coller)
+  const run = f.layout(text);
+  const scale = size / f.unitsPerEm;
+  // deno-lint-ignore no-explicit-any
+  (page as any).setFont(font);
+  // deno-lint-ignore no-explicit-any
+  const key = (page as any).fontKey;
+  // deno-lint-ignore no-explicit-any
+  const ops: any[] = [pushGraphicsState(), beginText(), setFillingColor(color ?? rgb(0, 0, 0)), setFontAndSize(key, size)];
+  let cx = x;
+  // deno-lint-ignore no-explicit-any
+  run.glyphs.forEach((g: any, i: number) => {
+    const p = run.positions[i];
+    ops.push(
+      setTextMatrix(1, 0, 0, 1, cx + p.xOffset * scale, y + p.yOffset * scale),
+      showText(PDFHexString.of(g.id.toString(16).padStart(4, "0"))),
+    );
+    cx += p.xAdvance * scale;
+  });
+  ops.push(endText(), popGraphicsState());
+  page.pushOperators(...ops);
+  void opacity;
+}
+
 // Largeur d'un morceau gauche-à-droite, mesuré caractère par caractère (comme il est dessiné)
 function ltrWidth(t: string, font: PDFFont, size: number): number {
   let w = 0;
@@ -89,7 +142,7 @@ function ltrWidth(t: string, font: PDFFont, size: number): number {
 
 export function rtlWidth(text: string, font: PDFFont, size: number): number {
   return splitRuns(text).reduce(
-    (w, r) => w + (r.ltr ? ltrWidth(r.text, font, size) : font.widthOfTextAtSize(mirror(r.text), size)),
+    (w, r) => w + (r.ltr ? ltrWidth(r.text, font, size) : shapedWidth(font, mirror(r.text), size)),
     0,
   );
 }
@@ -115,9 +168,9 @@ export function drawRtl(
       }
     } else {
       const t = mirror(r.text);
-      const w = o.font.widthOfTextAtSize(t, o.size);
+      const w = shapedWidth(o.font, t, o.size);
       cursor -= w;
-      if (t.trim()) page.drawText(t, { x: cursor, y: o.y, size: o.size, font: o.font, color: o.color, opacity: o.opacity });
+      if (t.trim()) drawShaped(page, o.font, t, cursor, o.y, o.size, o.color, o.opacity);
     }
   }
 }
@@ -140,6 +193,22 @@ export function wrapRtl(text: string, font: PDFFont, size: number, maxW: number)
     out.push(line);
   }
   return out;
+}
+
+/** « الأحد 7/7/1448هـ » et « 27/12/2026م » (calendrier Umm al-Qura, chiffres occidentaux). */
+export function saudiDates(d = new Date()): { weekday: string; hijri: string | null; gregorian: string } {
+  const weekday = d.toLocaleDateString("ar-SA", { weekday: "long", timeZone: "Asia/Riyadh" });
+  const gregorian = d.toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "Asia/Riyadh" }) + "م";
+  let hijri: string | null = null;
+  try {
+    const parts = new Intl.DateTimeFormat("en-u-ca-islamic-umalqura-nu-latn", {
+      day: "numeric", month: "numeric", year: "numeric", timeZone: "Asia/Riyadh",
+    }).formatToParts(d);
+    const get = (t: string) => parts.find((p) => p.type === t)?.value;
+    const day = get("day"), month = get("month"), year = get("year");
+    if (day && month && year) hijri = `${day}/${month}/${year.replace(/\D/g, "")}هـ`;
+  } catch (_) { /* calendrier indisponible : date grégorienne seule */ }
+  return { weekday, hijri, gregorian };
 }
 
 /** Format de date JJ/MM/AAAA (chiffres occidentaux, comme sur les contrats saoudiens courants). */
