@@ -49,6 +49,7 @@ TXT = {
         "err_envoi": "Une erreur est survenue pendant l'envoi : {e}",
         "fini": "Le document a été envoyé à {email} pour signature.\n\nLien de signature :\n{url}",
         "fini_brut": "Envoi terminé.\n\n{res}",
+        "reference": "\n\nRédigé à partir du modèle de la base de connaissances : {noms}",
     },
     "ar": {
         "etude": "جارٍ دراسة طلبك…",
@@ -61,10 +62,12 @@ TXT = {
         "err_envoi": "حدث خطأ أثناء الإرسال: {e}",
         "fini": "تم إرسال المستند إلى {email} للتوقيع.\n\nرابط التوقيع:\n{url}",
         "fini_brut": "تم الإرسال.\n\n{res}",
+        "reference": "\n\nتمت الصياغة بالاعتماد على النموذج المرجعي من قاعدة المعرفة: {noms}",
     },
 }
 
 ARABE = re.compile(r"[\u0600-\u06FF]")
+REFERENCES = re.compile(r"REFERENCES\s*:\s*(.+)")
 LIEN_SIGNATURE = re.compile(r"https?://[^\s)\]>\"']+/sign/[A-Za-z0-9]+")
 
 
@@ -175,9 +178,14 @@ async def bouton(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         await query.message.reply_text(t["err_envoi"].format(e=e))
         return
     lien = LIEN_SIGNATURE.search(resultat or "")
+    refs = REFERENCES.search(resultat or "")
     if lien:
         # Le lien peut aussi être transféré au client par WhatsApp
-        await query.message.reply_text(t["fini"].format(email=d["signer_email"], url=lien.group(0)))
+        texte = t["fini"].format(email=d["signer_email"], url=lien.group(0))
+        if refs and refs.group(1).strip():
+            noms = "، ".join(n.strip() for n in refs.group(1).split("|") if n.strip())
+            texte += t["reference"].format(noms=noms)
+        await query.message.reply_text(texte)
     else:
         await query.message.reply_text(t["fini_brut"].format(res=(resultat or "")[:3500]))
 

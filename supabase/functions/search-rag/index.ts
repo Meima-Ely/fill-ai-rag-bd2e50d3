@@ -1,27 +1,12 @@
 // Simple keyword/TF similarity search across user's RAG chunks
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { searchChunks, tokenize } from "../_shared/rag.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
     "authorization, x-client-info, apikey, content-type, x-internal-user-id",
 };
-
-function tokenize(s: string): string[] {
-  return s
-    .toLowerCase()
-    .replace(/[^a-z0-9àâäéèêëïîôöùûüç\s]/gi, " ")
-    .split(/\s+/)
-    .filter((t) => t.length > 2);
-}
-
-function score(query: string[], text: string): number {
-  if (query.length === 0) return 0;
-  const lower = text.toLowerCase();
-  let hits = 0;
-  for (const q of query) if (lower.includes(q)) hits++;
-  return hits / query.length;
-}
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -45,25 +30,14 @@ Deno.serve(async (req) => {
       });
     }
 
-    const { data: chunks, error } = await supabase
-      .from("rag_chunks")
-      .select("id, content, source_id, rag_sources(name)")
-      .eq("user_id", userId)
-      .limit(2000);
-    if (error) throw error;
-
     const tokens = tokenize(query);
-    const scored = (chunks ?? [])
-      .map((c: any) => ({
-        id: c.id,
-        content: c.content,
-        source_id: c.source_id,
-        source_name: c.rag_sources?.name ?? "Source",
-        similarity: score(tokens, c.content),
-      }))
-      .filter((c) => c.similarity > 0)
-      .sort((a, b) => b.similarity - a.similarity)
-      .slice(0, limit);
+    const scored = (await searchChunks(supabase, userId, query, limit)).map((c) => ({
+      id: c.id,
+      content: c.content,
+      source_id: c.source_id,
+      source_name: c.source_name,
+      similarity: c.similarity,
+    }));
 
     return new Response(JSON.stringify({ results: scored, tokens }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },

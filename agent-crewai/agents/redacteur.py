@@ -36,7 +36,9 @@ def tache_redaction(redacteur: Agent, d: dict) -> Task:
             f"- signer_name : {d['signer_name']}\n"
             f"- signer_email : {d['signer_email']}\n"
             f"- message : {message}\n"
-            "Ensuite, donne le titre du document et le lien de signature (sign_url) renvoyés par l'outil."
+            "Ensuite, donne le titre du document et le lien de signature (sign_url) renvoyés par l'outil. "
+            "Si l'outil renvoie des « references » non vides, ajoute une dernière ligne exactement sous la forme : "
+            "REFERENCES: nom1 | nom2"
         ),
         expected_output="Le titre du document et le lien de signature.",
         agent=redacteur,

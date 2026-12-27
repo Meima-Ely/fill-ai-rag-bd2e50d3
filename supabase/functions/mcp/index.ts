@@ -248,6 +248,7 @@ function buildServer(ctx: { userId: string; jwt: string }) {
             document_id: documentId,
             title: (gen.data as any)?.title,
             sign_url: signUrl,
+            references: (gen.data as any)?.references ?? [],
             signer_email: args.signer_email,
           }, null, 2),
         }],

@@ -1,4 +1,5 @@
 import { aiFetch } from "../_shared/ai.ts";
+import { findReferences, type Reference } from "../_shared/rag.ts";
 // Generate a fillable PDF template from a natural-language prompt using Lovable AI.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFImage, type PDFPage } from "npm:pdf-lib@1.17.1";
@@ -66,17 +67,30 @@ function isConstructionAr(templateType: string, text: string): boolean {
 
 const CONSTRUCTION_AR = `This is a Saudi construction contract (عقد مقاولة). Follow the structure of the Saudi Ministry of Finance model contracts: the RECIPIENT is «الطرف الأول» («صاحب العمل»), the COMPANY is «الطرف الثاني» («المقاول») — use these roles consistently in every clause. Sections, in this order and with these headings: «تمهيد» (start with «ولما كان الطرف الأول يرغب في…» and «ولما كان عرض المقاول قد اقترن بقبول صاحب العمل»، end with «فقد اتفق الطرفان وهما بكامل الأهلية المعتبرة شرعًا ونظامًا على ما يلي:»), «البند الأول: الغرض من العقد ونطاق الأعمال» (location and a precise list of the works requested), «البند الثاني: وثائق العقد» (this contract, the bill of quantities and specifications, any approved drawings), «البند الثالث: مدة التنفيذ» (in days, in figures and words, from the date of signature and site handover), «البند الرابع: قيمة العقد وطريقة الدفع» (in figures and words, state whether VAT is included; if no schedule is given: three instalments 30% at signature, 40% at 50% completion, 30% at final handover), «البند الخامس: التزامات المقاول» (execution per specifications and the Saudi Building Code, qualified workers, safety, site cleaning, no subcontracting without written consent), «البند السادس: التزامات صاحب العمل» (site handover, permits, payments on time), «البند السابع: غرامة التأخير» (if not given: 0.1% of the contract value per day of delay, capped at 10%), «البند الثامن: الضمان» (if not given: 12 months from final handover, without prejudice to the warranties required by the applicable regulations), «البند التاسع: فسخ العقد» (written notice, breach not remedied within 15 days), «البند العاشر: النظام الواجب التطبيق وتسوية النزاعات» (Saudi regulations, amicable settlement within 30 days, then the competent judicial authority in the Kingdom). Never cite article numbers of laws.`;
 
-async function generateTemplate(templateType: string, prompt: string, details?: Record<string, string>) {
+async function generateTemplate(
+  templateType: string,
+  prompt: string,
+  details?: Record<string, string>,
+  refs: Reference[] = [],
+) {
   const apiKey = Deno.env.get("GEMINI_API_KEY");
   if (!apiKey) throw new Error("GEMINI_API_KEY missing");
 
   const sys = `You design professional, legally-sound business documents. Produce a clear ${templateType} with concise sections and a list of fillable fields the recipient must complete. Do NOT include any signature, "cachet", or stamp fields — those will be appended automatically. Keep field labels short (max 4 words). Only create fields for information the RECIPIENT must provide about themselves (identity, contact details, role). Never create fields for information already given in the request (dates, durations, amounts, company details): write it directly in the document text. If the document is an internship/stage contract and the request gives no start date, include two date fields labeled exactly "Date de début" and "Date de fin". Do NOT write a parties section ("Entre les soussignés", "Identification des parties"), do NOT write a final signature section ("Fait à…", "Signatures", "Lu et approuvé") and NEVER leave blanks or placeholders (____, ......, [Nom], XX): the parties block with the recipient's identity and the signature block are added automatically. Refer to the recipient only by role (« le Stagiaire », « le Client », « le Prestataire »…). Write in the language of the description. If the description is in Arabic, write EVERYTHING (title, headings, bodies, field labels) in formal Modern Standard Arabic as used in Saudi contracts, with amounts in Saudi riyals (ريال سعودي), refer to the company as « الطرف الأول » and to the recipient as « الطرف الثاني », and number the clauses (البند الأول، البند الثاني…). The FIRST section must have the heading exactly «تمهيد» (a preamble made of «حيث إن…» statements, ending with «فقد اتفق الطرفان وهما بكامل الأهلية المعتبرة شرعًا ونظامًا على ما يلي:»). Do NOT write «بسم الله», the opening «إنه في يوم…», the parties, nor a clause about the number of copies of the contract: they are added automatically.`;
-  const sysFull = isConstructionAr(templateType, prompt)
+  const sysBase = isConstructionAr(templateType, prompt)
     ? `${sys.replace("refer to the company as « الطرف الأول » and to the recipient as « الطرف الثاني »", "refer to the recipient as « الطرف الأول » (صاحب العمل) and to the company as « الطرف الثاني » (المقاول)")} ${CONSTRUCTION_AR}`
     : sys;
+  // Base de connaissances : les modèles et clauses de l'entreprise passent avant tout le reste
+  const sysFull = refs.length
+    ? `${sysBase} REFERENCE DOCUMENTS from the company's knowledge base are provided below (for example the contract template approved by the company's lawyer). They are the PRIMARY basis: reuse their structure, clause order, clause headings and wording as closely as possible, adapting only the variable data from the description (names, amounts, durations, dates, list of works). Do not add clauses that contradict them and do not drop their clauses. If they differ from the default structure above, follow the reference documents.`
+    : sysBase;
+  const refBlock = refs.length
+    ? "\n\nREFERENCE DOCUMENTS (company knowledge base):\n" +
+      refs.map((r, i) => `--- Document ${i + 1}: ${r.name} ---\n${r.text}`).join("\n\n")
+    : "";
   const userMsg = `Document type: ${templateType}\n\nDescription:\n${prompt}\n\n${
     details ? "Details:\n" + Object.entries(details).map(([k, v]) => `- ${k}: ${v}`).join("\n") : ""
-  }`;
+  }${refBlock}`;
 
   const res = await aiFetch({
     method: "POST",
@@ -89,6 +103,7 @@ async function generateTemplate(templateType: string, prompt: string, details?: 
       ],
       tools: [TEMPLATE_TOOL],
       tool_choice: { type: "function", function: { name: "emit_template" } },
+      temperature: 0.2, // même demande -> contrat très proche à chaque fois
     }),
   });
 
@@ -598,9 +613,18 @@ Deno.serve(async (req) => {
       .maybeSingle();
     const brand = ((ws?.brand_config as BrandConfig) ?? {}) as BrandConfig;
 
+    // Documents de référence de la base de connaissances (modèle de contrat de l'entreprise…)
+    let refs: Reference[] = [];
+    try {
+      refs = await findReferences(supabase, userId, `${template_type} ${prompt} ${Object.values(details ?? {}).join(" ")}`);
+      console.log("[generate-template] references:", refs.map((r) => `${r.name} (${r.text.length} car.)`).join(", ") || "aucune");
+    } catch (e) {
+      console.warn("[generate-template] RAG indisponible:", (e as Error).message);
+    }
+
     let tpl: TemplateData;
     try {
-      tpl = await generateTemplate(template_type, prompt, details);
+      tpl = await generateTemplate(template_type, prompt, details, refs);
     } catch (e) {
       const msg = (e as Error).message;
       if (msg === "RATE_LIMIT") return json({ error: "Limite IA atteinte, réessaie dans un instant." }, 429);
@@ -830,6 +854,7 @@ Deno.serve(async (req) => {
       signed_url: signed?.signedUrl ?? null,
       title: tpl.title,
       fields: fieldMeta,
+      references: refs.map((r) => r.name),
     });
   } catch (err) {
     console.error("[generate-template] error", err);
