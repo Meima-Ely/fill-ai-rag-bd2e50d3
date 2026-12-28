@@ -215,12 +215,20 @@ async def bouton(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 def main() -> None:
     if not ALLOWED_USER_IDS:
         logging.warning("ALLOWED_USER_IDS est vide : écris /start au bot pour connaître ton identifiant.")
-    app = Application.builder().token(TELEGRAM_BOT_TOKEN).build()
+    # Délais plus longs : une connexion lente ne fait plus planter l'agent
+    app = (
+        Application.builder()
+        .token(TELEGRAM_BOT_TOKEN)
+        .connect_timeout(30).read_timeout(30).write_timeout(30)
+        .get_updates_connect_timeout(30).get_updates_read_timeout(40)
+        .build()
+    )
     app.add_handler(CommandHandler("start", start))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, message_recu))
     app.add_handler(CallbackQueryHandler(bouton))
     logging.info("Agent démarré. Écris à ton bot sur Telegram.")
-    app.run_polling()
+    # Si internet coupe au démarrage, l'agent réessaie au lieu de s'arrêter
+    app.run_polling(bootstrap_retries=-1)
 
 
 if __name__ == "__main__":
