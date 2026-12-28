@@ -21,7 +21,15 @@ def creer_controleur() -> Agent:
     )
 
 
-def tache_controle(controleur: Agent, analyse: Task) -> Task:
+def tache_controle(controleur: Agent, analyse: Task, lang: str = "fr") -> Task:
+    if lang == "ar":
+        consigne_langue = (
+            "LANGUE OBLIGATOIRE : ARABE. La demande du directeur est en arabe. Écris « prompt », « resume » "
+            "et chaque élément de « manquant » UNIQUEMENT en arabe standard moderne, sans aucun mot français, "
+            "même si l'analyse précédente est en français. "
+        )
+    else:
+        consigne_langue = "LANGUE : écris « prompt », « resume » et « manquant » en français. "
     return Task(
         description=(
             "Vérifie l'analyse.\n"
@@ -32,8 +40,8 @@ def tache_controle(controleur: Agent, analyse: Task) -> Task:
             "les remplira lui-même dans le formulaire du document avant de signer.\n"
             "Si la date de début n'est pas donnée, écris « à compter de la date de signature ». "
             "Si les modalités de paiement ne sont pas données, prévois un paiement par virement à la fin de la prestation.\n\n"
-            "LANGUE : si la demande du directeur est en arabe, écris « prompt », « resume » et « manquant » "
-            "en arabe (arabe standard moderne) ; sinon en français. Garde la devise indiquée "
+            + consigne_langue
+            + "Garde la devise indiquée "
             f"(riyal saoudien = ريال سعودي) ; s'il n'y en a pas, la devise est : {DEVISE}.\n\n"
             "Réponds UNIQUEMENT avec un objet JSON contenant les clés suivantes :\n"
             '- "template_type" : "contract", "nda", "quote" ou "invoice"\n'
@@ -42,7 +50,7 @@ def tache_controle(controleur: Agent, analyse: Task) -> Task:
             f'- "prompt" : description complète du document à rédiger, dans la langue de la demande, au nom de {ENTREPRISE}, '
             "avec toutes les informations connues (durée, montant et devise, objet, dates). Termine par : "
             "« Le destinataire doit compléter lui-même ses informations personnelles. » "
-            "(en arabe : « يكمل الطرف الثاني بياناته الشخصية بنفسه قبل التوقيع. »)\n"
+            "(en arabe : « يكمل العميل بياناته الشخصية بنفسه قبل التوقيع. »)\n"
             '- "resume" : résumé de 2 à 4 lignes pour le directeur\n'
             '- "manquant" : liste des informations OBLIGATOIRES manquantes (liste vide si tout est bon)'
         ),

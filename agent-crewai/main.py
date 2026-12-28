@@ -75,12 +75,12 @@ def langue_de(texte: str) -> str:
     return "ar" if ARABE.search(texte or "") else "fr"
 
 
-def analyser_demande(message: str) -> dict:
+def analyser_demande(message: str, lang: str = "fr") -> dict:
     """Étape 1 : l'Analyste puis le Contrôleur travaillent l'un après l'autre."""
     analyste = creer_analyste()
     controleur = creer_controleur()
-    t_analyse = tache_analyse(analyste, message)
-    t_controle = tache_controle(controleur, t_analyse)
+    t_analyse = tache_analyse(analyste, message, lang)
+    t_controle = tache_controle(controleur, t_analyse, lang)
     crew = Crew(
         agents=[analyste, controleur],
         tasks=[t_analyse, t_controle],
@@ -89,6 +89,17 @@ def analyser_demande(message: str) -> dict:
     )
     resultat = crew.kickoff()
     return lire_json(getattr(resultat, "raw", str(resultat)))
+
+
+def resume_dans_la_langue(d: dict, lang: str) -> str:
+    """Garantit un résumé arabe pour une demande arabe (Gemini répond parfois en français)."""
+    resume = d.get("resume", "") or ""
+    if lang != "ar" or ARABE.search(resume):
+        return resume
+    prompt = d.get("prompt", "") or ""
+    if ARABE.search(prompt):
+        return re.sub(r"\s*يكمل[^.]*قبل التوقيع\.?", "", prompt).strip()
+    return resume
 
 
 # ---------------------------------------------------------------------------
@@ -133,7 +144,7 @@ async def message_recu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     await update.message.reply_text(t["etude"])
     await context.bot.send_chat_action(update.effective_chat.id, ChatAction.TYPING)
     try:
-        d = await asyncio.to_thread(analyser_demande, texte)
+        d = await asyncio.to_thread(analyser_demande, texte, lang)
     except Exception as e:  # noqa: BLE001
         logging.exception("Analyse impossible")
         await update.message.reply_text(t["err_analyse"].format(e=e))
@@ -146,6 +157,7 @@ async def message_recu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         return
 
     d["langue"] = lang
+    d["resume"] = resume_dans_la_langue(d, lang)
     context.user_data["en_attente"] = d
     type_doc = TYPES[lang].get(d.get("template_type"), d.get("template_type"))
     boutons = InlineKeyboardMarkup(
