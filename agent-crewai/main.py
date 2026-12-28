@@ -42,7 +42,7 @@ TXT = {
         "etude": "Analyse de votre demande en cours…",
         "err_analyse": "Une erreur est survenue pendant l'analyse : {e}",
         "manque": "Il manque les informations suivantes :\n{liste}\n\nMerci de me les envoyer.",
-        "resume": "{type} pour {nom} ({email})\n\n{resume}\n\nVoulez-vous l'envoyer pour signature ?",
+        "resume": "{type} pour {nom} ({email})\n{resume}\n\nEnvoyer pour signature ?",
         "ok": "Envoyer pour signature", "annuler": "Annuler",
         "annule": "Demande annulée. Aucun document n'a été envoyé.",
         "redaction": "Préparation du document et envoi en cours…",
@@ -55,7 +55,7 @@ TXT = {
         "etude": "جارٍ دراسة طلبك…",
         "err_analyse": "حدث خطأ أثناء تحليل الطلب: {e}",
         "manque": "تنقصني المعلومات التالية:\n{liste}\n\nيُرجى إرسالها لإكمال الطلب.",
-        "resume": "{type} لـ {nom} ({email})\n\n{resume}\n\nهل تريد إرساله للتوقيع؟",
+        "resume": "{type} لـ {nom} ({email})\n{resume}\n\nإرسال للتوقيع؟",
         "ok": "إرسال للتوقيع", "annuler": "إلغاء",
         "annule": "تم إلغاء الطلب، ولم يُرسل أي مستند.",
         "redaction": "جارٍ إعداد المستند وإرساله…",
@@ -91,15 +91,25 @@ def analyser_demande(message: str, lang: str = "fr") -> dict:
     return lire_json(getattr(resultat, "raw", str(resultat)))
 
 
+def _court(texte: str, limite: int = 110) -> str:
+    texte = re.sub(r"\s+", " ", texte or "").strip()
+    premiere = re.split(r"(?<=[.!؟?])\s", texte)[0]
+    return premiere if len(premiere) <= limite else premiere[:limite].rsplit(" ", 1)[0] + "…"
+
+
 def resume_dans_la_langue(d: dict, lang: str) -> str:
-    """Garantit un résumé arabe pour une demande arabe (Gemini répond parfois en français)."""
+    """Une seule ligne courte (objet · montant · durée), toujours dans la langue du message."""
+    bon = (lambda s: bool(ARABE.search(s))) if lang == "ar" else (lambda s: bool(s))
+    ligne = " · ".join(str(d.get(k) or "").strip() for k in ("objet", "montant", "duree") if str(d.get(k) or "").strip())
+    if ligne and bon(ligne):
+        return ligne
     resume = d.get("resume", "") or ""
-    if lang != "ar" or ARABE.search(resume):
-        return resume
-    prompt = d.get("prompt", "") or ""
-    if ARABE.search(prompt):
-        return re.sub(r"\s*يكمل[^.]*قبل التوقيع\.?", "", prompt).strip()
-    return resume
+    if bon(resume):
+        return _court(resume)
+    prompt = re.sub(r"\s*يكمل[^.]*قبل التوقيع\.?", "", d.get("prompt", "") or "")
+    if bon(prompt):
+        return _court(prompt)
+    return _court(resume)
 
 
 # ---------------------------------------------------------------------------

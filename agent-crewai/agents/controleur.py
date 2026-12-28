@@ -51,7 +51,10 @@ def tache_controle(controleur: Agent, analyse: Task, lang: str = "fr") -> Task:
             "avec toutes les informations connues (durée, montant et devise, objet, dates). Termine par : "
             "« Le destinataire doit compléter lui-même ses informations personnelles. » "
             "(en arabe : « يكمل العميل بياناته الشخصية بنفسه قبل التوقيع. »)\n"
-            '- "resume" : résumé de 2 à 4 lignes pour le directeur\n'
+            '- "objet" : l\'objet en 6 mots maximum (ex. « ترميم فيلا بالنرجس »)\n'
+            '- "montant" : le montant avec sa devise (ex. « 85,000 ريال سعودي »), ou "" s\'il n\'est pas donné\n'
+            '- "duree" : la durée (ex. « شهران »), ou "" si elle n\'est pas donnée\n'
+            '- "resume" : une seule ligne courte (15 mots maximum), sans phrase du type « toutes les informations sont présentes »\n'
             '- "manquant" : liste des informations OBLIGATOIRES manquantes (liste vide si tout est bon)'
         ),
         expected_output="Un objet JSON valide, sans aucun texte autour.",
